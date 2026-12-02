@@ -143,6 +143,11 @@ export function buildShot(name, seed, sound) {
     g.weapon = 'LANCE'; g.weaponT = 11;
     const b = g.boss;
     b.x = ARENA_X + 452; b.y = 296; b.hp = 96; b.intent = 'RADIAL BURST'; b.intentT = 0.45;
+    // caught mid-event: the burst left the wreck 0.92 s ago (the ring
+    // rides at the staged shots' own radius), and a deck gun fired a
+    // breath ago - its muzzle flash is still on the frame
+    b.radialT = 3.28;
+    b.volleyT = 1.66;
     // the LANCE column: ship to hull, bolts strung along the line
     for (const y of [428, 486, 548, 606]) {
       g.pBullets.push({ x: g.ship.x, y, vx: 0, vy: -900, dmg: 3, pierce: 9, color: '#ffb02e', r: 5 });
@@ -170,6 +175,8 @@ export function buildShot(name, seed, sound) {
     // hull-hit sparks where the LANCE strikes, and the escort kill: a
     // JUGGERNAUT bursting in the water off the painted stern, math in
     // scene
+    g.burst(b.x + 52, b.y + 58, '#ffd23e', 6, 120);
+    g.burst(b.x + 52, b.y + 58, '#ffffff', 4, 90);
     g.burst(b.x - 66, 388, '#ffffff', 7, 130);
     g.burst(b.x + 30, 394, '#ffd23e', 5, 110);
     g.burst(782, 452, '#8fd0ff', 20, 250);

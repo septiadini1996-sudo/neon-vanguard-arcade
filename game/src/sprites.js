@@ -1,8 +1,13 @@
 // LAST LIGHT HARBOUR - sprites.js
-// Every sprite is a vector path drawn on the canvas: the keeper's little
-// lamp-skiff, the storm's six kinds of trouble and the two great wrecks.
-// Bold silhouettes with one lit lamp each, readable at a glance and at
-// contact-sheet size. No image files anywhere.
+// The cast, drawn two ways from the same silhouettes: vector paths on
+// the canvas - the keeper's little lamp-skiff, the storm's six kinds
+// of trouble and the two great wrecks - and, since v6, the painted
+// craft (assets.js) that were generated in the harbour paintings' own
+// medium and keyed to alpha, so a foe can stand in the painted sea as
+// paint instead of ink. Bold shapes with one lit lamp each, readable
+// at a glance and at contact-sheet size, whichever way they are drawn.
+
+import { sprite } from './assets.js';
 
 function poly(ctx, pts, close = true) {
   ctx.beginPath();
@@ -235,15 +240,79 @@ export function drawBoss(ctx, b, t, scale = 1) {
   ctx.beginPath(); ctx.arc(0, r * 0.18, r * 0.16 * pulse, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#fff';
   ctx.beginPath(); ctx.arc(0, r * 0.18, r * 0.06, 0, Math.PI * 2); ctx.fill();
-  // deck guns
+  // deck guns - standing at the sim's own volley origins (turretX in,
+  // 52 down, in board pixels), so the muzzles the player sees are the
+  // muzzles the storm actually fires from
   for (const tx of b.turretX) {
+    const gx = tx / scale, gy = 52 / scale;
     ctx.fillStyle = '#17100a';
     ctx.strokeStyle = c; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(tx, r * 0.55, 11, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(gx, gy, 11 / scale, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.fillStyle = c;
-    ctx.fillRect(tx - 2, r * 0.55, 4, 14);
+    ctx.fillRect(gx - 2 / scale, gy, 4 / scale, 14 / scale);
   }
   ctx.restore();
+}
+
+// ------------------------------------------------------ the painted cast
+// Each craft was painted on black and keyed to a feathered alpha matte
+// (tools/prep-sprites.py), so it draws straight onto the painted sea
+// and sits in it. Sizes derive from the entity's own radius, a little
+// larger than the collision circle - the same overdraw the vector cast
+// uses. The storm petrel keeps its vector wings: no painting of it
+// exists, and a still picture cannot flap.
+const PAINTED_FOES = {
+  DRIFTER: { img: 'raft', axis: 'w', size: 1.5, spin: 0 },
+  DIVER: { img: 'smuggler', axis: 'h', size: 1.55, spin: 0 },
+  GUNNER: { img: 'dinghy', axis: 'h', size: 1.5, spin: 0 },
+  CARRIER: { img: 'mine', axis: 'w', size: 1.05, spin: 0.12 },
+  JUGGERNAUT: { img: 'spout', axis: 'w', size: 1.45, spin: 0.3 },
+};
+
+// Draws the foe as its painting; returns false when this kind has no
+// painting (or it has not decoded), so the caller falls back to ink.
+export function drawPaintedEnemy(ctx, e, t, scale = 1) {
+  const p = PAINTED_FOES[e.type];
+  if (!p) return false;
+  const img = sprite(p.img);
+  if (!img) return false;
+  const base = e.radius * 2 * scale * p.size;
+  const w = p.axis === 'w' ? base : base * img.naturalWidth / img.naturalHeight;
+  const h = p.axis === 'w' ? base * img.naturalHeight / img.naturalWidth : base;
+  ctx.save();
+  ctx.translate(e.x, e.y);
+  if (p.spin) ctx.rotate(e.phase + t * p.spin);
+  ctx.drawImage(img, -w / 2, -h / 2, w, h);
+  ctx.restore();
+  // damage pips under the hull, the vector cast's own bookkeeping
+  if (e.hp < e.def.hp) {
+    for (let i = 0; i < e.def.hp; i++) {
+      ctx.fillStyle = i < e.hp ? e.def.color : 'rgba(255,255,255,0.18)';
+      ctx.fillRect(e.x - ((e.def.hp - 1) * 5) / 2 + i * 5 - 1.5, e.y + h / 2 + 5, 3, 3);
+    }
+  }
+  return true;
+}
+
+// The keeper's skiff as its painting: the lantern is already lit in
+// the paint, the tow chain (shield) is still drawn as steel links.
+export function drawPaintedSkiff(ctx, x, y, r, shielded, tilt, scale = 1) {
+  const img = sprite('skiff');
+  if (!img) return false;
+  const h = (r * 2 + 16) * scale * 1.3;
+  const w = h * img.naturalWidth / img.naturalHeight;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(tilt * 0.18);
+  ctx.drawImage(img, -w / 2, -h / 2, w, h);
+  if (shielded) {
+    ctx.strokeStyle = 'rgba(184,196,201,0.9)'; ctx.lineWidth = 2.4;
+    ctx.setLineDash([7, 5]);
+    ctx.beginPath(); ctx.arc(0, 0, h * 0.34, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  ctx.restore();
+  return true;
 }
 
 export function drawPowerup(ctx, p, t) {

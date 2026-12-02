@@ -15,7 +15,7 @@
 
 import { VIEW_W, VIEW_H, ARENA_X, ARENA_W, PANEL_X, PANEL_W, HUD_H, SHIP, WEAPONS, WEAPON_ORDER, ENEMIES, ENEMY_ORDER, POWERUPS, BOSSES, WAVES, TOTAL_WAVES, TOTAL_ENEMIES, SCORE } from './config.js';
 import { MEDALS, MEDAL_TIERS, gradeFor, GRADE_COLORS, medalSummary } from './medals.js';
-import { drawSkiff, drawEnemy, drawBoss, drawPowerup } from './sprites.js';
+import { drawSkiff, drawEnemy, drawBoss, drawPowerup, drawPaintedSkiff, drawPaintedEnemy } from './sprites.js';
 import { makeRandom } from './random.js';
 import { painting } from './assets.js';
 
@@ -46,12 +46,16 @@ const WEAPON_INK = { PULSE: '#c2571d', SPREAD: '#96700a', LANCE: '#b35c09' };
 // painting is drawn hull-anchored to the boss's own position, so the
 // painted hull IS the boss. hullCX/hullCY: the hull's centre as a
 // fraction of the portrait (measured on the paintings themselves);
-// zoomW: the portrait's width on the board; gunSpread/gunY: where the
-// deck guns stand relative to the boss - on the painting's lamp line,
-// so telegraphs and volleys speak from the painted hull.
+// zoomW: the portrait's width on the board. The Admiral hangs smaller
+// than the Barge: her sails tower so far above her hull that at the
+// Barge's scale they would slice on the board's rim at rest - at 400
+// wide her whole portrait rides inside the mouth, masts and all.
+// The deck guns stand at the sim's own volley origins (turretX in,
+// 52 down): the muzzles on the painting are the muzzles the storm
+// fires from, so a telegraph never lies about where a shot is born.
 const PAINTED_BOSS = {
-  DREADNOUGHT: { img: 'barge', hullCX: 0.526, hullCY: 0.338, zoomW: 1200, gunSpread: 2.4, gunY: 64 },
-  VOIDMOTHER: { img: 'admiral', hullCX: 0.462, hullCY: 0.449, zoomW: 990, gunSpread: 2.2, gunY: 150 },
+  DREADNOUGHT: { img: 'barge', hullCX: 0.526, hullCY: 0.338, zoomW: 1200 },
+  VOIDMOTHER: { img: 'admiral', hullCX: 0.462, hullCY: 0.449, zoomW: 400 },
 };
 
 // The active boss's painting setup, or null when there is no boss or
@@ -64,9 +68,10 @@ function paintedBoss(g) {
   return img ? { ...p, img } : null;
 }
 
-// Where one of the painted wreck's deck guns stands, in board pixels.
-function bossGunPoint(g, p, tx) {
-  return { x: g.boss.x + tx * p.gunSpread, y: g.boss.y + p.gunY };
+// Where one of the wreck's deck guns stands, in board pixels: the
+// sim's volley origin itself, painted or vector alike.
+function bossGunPoint(g, tx) {
+  return { x: g.boss.x + tx, y: g.boss.y + 52 };
 }
 
 // Draw an image so it covers the rect, the crop centred on the focal
@@ -168,13 +173,19 @@ function backdrop(ctx, warm = '22,17,12') {
 }
 
 // The catalogue stands on the lamplit quay itself: the painting fills
-// the screen under a dusk wash, so the cream cards read as the harbour
-// office's papers laid over its own window.
+// the screen under a dusk wash that stays thin across the top third -
+// the quay itself is the frame's header now - and deepens below,
+// where the cream cards read as the harbour office's papers laid over
+// its own window.
 function menuBackdrop(ctx) {
   const q = painting('quay');
   if (!q) { backdrop(ctx); return; }
   drawCover(ctx, q, 0, 0, VIEW_W, VIEW_H, 0.5, 0.42);
-  ctx.fillStyle = 'rgba(14,10,7,0.38)';
+  const wash = ctx.createLinearGradient(0, 0, 0, VIEW_H);
+  wash.addColorStop(0, 'rgba(14,10,7,0.26)');
+  wash.addColorStop(0.34, 'rgba(14,10,7,0.34)');
+  wash.addColorStop(1, 'rgba(14,10,7,0.58)');
+  ctx.fillStyle = wash;
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 }
 
@@ -227,6 +238,19 @@ function fadePaintingEdges(ctx, dx, dy, dw, dh) {
   ctx.fillRect(dx + dw - 80, dy, 80, dh);
 }
 
+// Melt a boss portrait's top into the board's rim: a wreck entering
+// the mouth rides higher than the rim (and the Barge's painted quay
+// always does), so the band just under the rim dissolves into deep
+// water - the wreck comes out of the murk at the harbour mouth
+// instead of ending in a sliced straight line.
+function fadePaintingTop(ctx, dx, dw) {
+  const top = ctx.createLinearGradient(0, 62, 0, 190);
+  top.addColorStop(0, 'rgba(16,54,65,0.96)');
+  top.addColorStop(1, 'rgba(16,54,65,0)');
+  ctx.fillStyle = top;
+  ctx.fillRect(dx, 62, dw, 128);
+}
+
 // ---------------------------------------------------------------- board
 function drawBoard(ctx, g) {
   // the harbour mouth as a physical board: soft shadow, wet teal face,
@@ -252,6 +276,7 @@ function drawBoard(ctx, g) {
     const dx = g.boss.x - pb.hullCX * dw, dy = g.boss.y - pb.hullCY * dh;
     ctx.drawImage(pb.img, dx, dy, dw, dh);
     fadePaintingEdges(ctx, dx, dy, dw, dh);
+    fadePaintingTop(ctx, dx, dw);
     painted = true;
   } else {
     const wImg = painting('waves');
@@ -270,11 +295,25 @@ function drawBoard(ctx, g) {
   }
   // the rain: slanted streaks driving down the board, faster near the eye
   ctx.strokeStyle = 'rgba(190,225,235,0.33)'; ctx.lineWidth = 1.4; ctx.lineCap = 'round';
+  const drops = RAIN.map((d) => ({ x: d.x, y: 62 + ((d.y + g.time * 620 * d.z) % (VIEW_H - 62)), len: d.len }));
   ctx.beginPath();
-  for (const d of RAIN) {
-    const y = 62 + ((d.y + g.time * 620 * d.z) % (VIEW_H - 62));
-    ctx.moveTo(d.x + 6, y);
-    ctx.lineTo(d.x, y + d.len);
+  for (const d of drops) {
+    ctx.moveTo(d.x + 6, d.y);
+    ctx.lineTo(d.x, d.y + d.len);
+  }
+  ctx.stroke();
+  // rain that falls through a lamp pool catches the light: the same
+  // streaks struck again in warm white where a pool's glow holds them
+  ctx.strokeStyle = 'rgba(255,224,160,0.6)'; ctx.lineWidth = 1.9;
+  ctx.beginPath();
+  for (const d of drops) {
+    for (const n of LAMP_POOLS) {
+      if (Math.hypot(d.x - n.x, d.y - n.y) < n.r * 0.8) {
+        ctx.moveTo(d.x + 6, d.y);
+        ctx.lineTo(d.x, d.y + d.len);
+        break;
+      }
+    }
   }
   ctx.stroke();
   // swell bands: long soft rollers crossing the mouth, foam on the
@@ -321,10 +360,9 @@ function drawTelegraphs(ctx, g) {
     }
   }
   if (g.boss && g.boss.intentT !== undefined && g.boss.intentT < 0.6) {
-    const pb = paintedBoss(g);
     for (const tx of g.boss.turretX) {
-      if (pb) { const gp = bossGunPoint(g, pb, tx); aim(gp.x, gp.y + 12); }
-      else aim(g.boss.x + tx * BOSS_SCALE, g.boss.y + 66);
+      const gp = bossGunPoint(g, tx);
+      aim(gp.x, gp.y + 12);
     }
   }
   ctx.restore();
@@ -341,16 +379,29 @@ function lightPool(ctx, x, y, r) {
   ctx.fillRect(x - rad, y + r * 0.35 - rad, rad * 2, rad * 2);
 }
 
-// The painted wreck's deck guns: brass-rimmed mounts standing on the
-// portrait's lamp line, where the telegraphs aim from. They flare as
-// the intent timer runs down, so the wreck's next volley is readable
-// on the painting itself.
-function drawPaintedGuns(ctx, g, pb) {
+// The painted wreck's deck guns: brass-rimmed mounts standing at the
+// sim's own volley origins on the hull, where the telegraphs aim
+// from. As the intent timer runs down the lamp glow around them
+// breathes - the same pulse the wreck card's INTENT line breathes
+// with - and the instant a volley leaves, every muzzle flashes.
+const VOLLEY_PERIOD = { DREADNOUGHT: 1.7, VOIDMOTHER: 2.3 };
+function drawPaintedGuns(ctx, g) {
   const b = g.boss;
   const charging = b.intentT !== undefined && b.intentT < 0.6;
+  const charge = charging ? 1 - b.intentT / 0.6 : 0;
+  const breath = 0.7 + 0.3 * Math.sin(g.time * 10);
+  const fired = b.volleyT > VOLLEY_PERIOD[b.kind] - 0.09;
   for (const tx of b.turretX) {
-    const gp = bossGunPoint(g, pb, tx);
+    const gp = bossGunPoint(g, tx);
     lightPool(ctx, gp.x, gp.y, 16);
+    if (charge > 0) {
+      const rad = 46;
+      const gr = ctx.createRadialGradient(gp.x, gp.y, 0, gp.x, gp.y, rad);
+      gr.addColorStop(0, 'rgba(255,176,46,' + (0.3 * charge * breath).toFixed(3) + ')');
+      gr.addColorStop(1, 'rgba(255,176,46,0)');
+      ctx.fillStyle = gr;
+      ctx.fillRect(gp.x - rad, gp.y - rad, rad * 2, rad * 2);
+    }
     ctx.save();
     ctx.shadowColor = '#ffb02e'; ctx.shadowBlur = charging ? 22 : 12;
     ctx.fillStyle = '#17100a';
@@ -361,7 +412,59 @@ function drawPaintedGuns(ctx, g, pb) {
     ctx.fillStyle = '#fff3cf';
     ctx.beginPath(); ctx.arc(gp.x, gp.y, 3.4, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
+    if (fired) {
+      // the muzzle flash, frozen on the frame the volley is born:
+      // a white-gold bloom at the muzzle and four short spark teeth
+      ctx.save();
+      ctx.shadowColor = '#ffd23e'; ctx.shadowBlur = 18;
+      ctx.fillStyle = 'rgba(255,240,200,0.95)';
+      ctx.beginPath(); ctx.arc(gp.x, gp.y + 16, 7, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#ffd23e'; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
+      for (const [dx, dy] of [[-11, 22], [-4, 27], [4, 27], [11, 22]]) {
+        ctx.beginPath(); ctx.moveTo(gp.x, gp.y + 14); ctx.lineTo(gp.x + dx, gp.y + dy); ctx.stroke();
+      }
+      ctx.restore();
+    }
   }
+}
+
+// A wake: white water trailing a hull that is making way. Three foam
+// ellipses astern, each fainter and wider, shimmering a little with
+// the sea's own time - a moving thing on the painted water must drag
+// the water with it, or it reads as a sticker.
+function wakeTrail(ctx, x, y, r, t, phase) {
+  ctx.save();
+  for (let i = 0; i < 3; i++) {
+    const wy = y - r * (1.1 + i * 0.62);
+    const wr = r * (0.95 - i * 0.16) * (1 + 0.07 * Math.sin(t * 3 + phase + i * 1.3));
+    const gr = ctx.createRadialGradient(x, wy, 0, x, wy, wr);
+    gr.addColorStop(0, 'rgba(215,240,246,' + (0.14 - i * 0.04).toFixed(3) + ')');
+    gr.addColorStop(1, 'rgba(215,240,246,0)');
+    ctx.fillStyle = gr;
+    ctx.beginPath(); ctx.ellipse(x, wy, wr, wr * 0.42, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+
+// The radial burst, caught at full bloom: a glowing ring riding the
+// burst's own bullets outward from the wreck. In live play the ring's
+// radius is the burst's age at the storm's own bullet speed; on the
+// cover the staged ring of shots sits exactly on it.
+function drawBurstRing(ctx, g) {
+  const b = g.boss;
+  if (!b || b.radialT === undefined || b.radialT >= 4.19 || b.y < 140) return;
+  if (b.kind !== 'VOIDMOTHER' && b.intent !== 'RADIAL BURST') return;
+  const radius = 165 * (4.2 - b.radialT);
+  if (radius <= 4 || radius > 430) return;
+  const a = Math.max(0, 0.8 * (1 - radius / 430));
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,120,60,' + (a * 0.7).toFixed(3) + ')';
+  ctx.lineWidth = 13;
+  ctx.beginPath(); ctx.arc(b.x, b.y + 10, radius, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,214,140,' + a.toFixed(3) + ')';
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(b.x, b.y + 10, radius, 0, Math.PI * 2); ctx.stroke();
+  ctx.restore();
 }
 
 function drawEntities(ctx, g) {
@@ -372,12 +475,18 @@ function drawEntities(ctx, g) {
   for (const p of g.powerups) lightPool(ctx, p.x, p.y, 13);
   for (const e of g.enemies) lightPool(ctx, e.x, e.y, e.radius * ENEMY_SCALE);
   if (!g.ship.dead) lightPool(ctx, g.ship.x, g.ship.y, SHIP.radius * SHIP_SCALE);
+  for (const e of g.enemies) {
+    if (e.type !== 'JUGGERNAUT') wakeTrail(ctx, e.x, e.y, e.radius * ENEMY_SCALE, g.time, e.phase);
+  }
+  drawBurstRing(ctx, g);
   drawTelegraphs(ctx, g);
   for (const p of g.powerups) drawPowerup(ctx, p, g.time);
-  for (const e of g.enemies) drawEnemy(ctx, e, g.time, ENEMY_SCALE);
+  for (const e of g.enemies) {
+    if (!drawPaintedEnemy(ctx, e, g.time, ENEMY_SCALE)) drawEnemy(ctx, e, g.time, ENEMY_SCALE);
+  }
   if (g.boss) {
     const pb = paintedBoss(g);
-    if (pb) drawPaintedGuns(ctx, g, pb);
+    if (pb) drawPaintedGuns(ctx, g);
     else drawBoss(ctx, g.boss, g.time, BOSS_SCALE);
   }
   for (const b of g.eBullets) {
@@ -406,7 +515,11 @@ function drawEntities(ctx, g) {
     ctx.beginPath();
     ctx.moveTo(s.x - 9, s.y + base); ctx.lineTo(s.x, s.y + base + flick); ctx.lineTo(s.x + 9, s.y + base);
     ctx.closePath(); ctx.fill();
-    if (s.shieldT <= 0 || Math.floor(g.time * 10) % 2 === 0) drawSkiff(ctx, s.x, s.y, SHIP.radius, s.shield, s.tilt, SHIP_SCALE);
+    if (s.shieldT <= 0 || Math.floor(g.time * 10) % 2 === 0) {
+      if (!drawPaintedSkiff(ctx, s.x, s.y, SHIP.radius, s.shield, s.tilt, SHIP_SCALE)) {
+        drawSkiff(ctx, s.x, s.y, SHIP.radius, s.shield, s.tilt, SHIP_SCALE);
+      }
+    }
   }
   for (const p of g.parts) {
     ctx.globalAlpha = 1 - p.t / p.life;
@@ -580,7 +693,14 @@ function drawPanelColumn(ctx, g) {
     ctx.fillStyle = '#e0d0a8'; rr(ctx, x + 14, by + 46, w - 28, 16, 4); ctx.fill();
     ctx.fillStyle = RED; if (frac > 0) { rr(ctx, x + 14, by + 46, (w - 28) * frac, 16, 4); ctx.fill(); }
     txt(ctx, 'HULL ' + Math.max(0, g.boss.hp) + ' / ' + g.boss.maxHp, x + 14, by + 86, 15, INK, 900);
+    // as the volley charges, the INTENT line breathes on the same
+    // pulse as the lamp glow around the painted deck guns
+    ctx.save();
+    if (g.boss.intentT !== undefined && g.boss.intentT < 0.6) {
+      ctx.globalAlpha = 0.72 + 0.28 * Math.sin(g.time * 10);
+    }
     txt(ctx, 'INTENT: ' + g.boss.intent + ' ' + (g.boss.intentT !== undefined ? g.boss.intentT.toFixed(1) + 's' : ''), x + 14, by + 112, 15, RED_DARK, 900);
+    ctx.restore();
     wrap(ctx, g.boss.def.desc.toUpperCase(), x + 14, by + 136, w - 28, 13, 16, LABEL, 700);
   } else {
     card(ctx, x, by, w, 172);
@@ -633,10 +753,15 @@ function drawCenterNote(ctx, g) {
 
 // ------------------------------------------------- the CATALOGUE (menu)
 function drawCatalogue(ctx, g, hiScore) {
+  // the title strip stands over the painted quay: the frame's top
+  // third is the harbour itself, lamplit and raining, with only the
+  // game's name, its promise and the coin line laid over the paint.
+  // Every document hangs below it, slimmer than it was.
   head(ctx, 'LAST LIGHT HARBOUR', 30, 62, 52, YELLOW, 'left');
   txt(ctx, '10-WAVE STORM DEFENCE - ONE SKIFF, ONE LAMP, NO SHELTER', 32, 90, 15, TEAL_BRIGHT, 900);
   card(ctx, 1032, 22, 218, 46, CREAM_HI);
   txt(ctx, 'BEST ' + fmt(Math.max(hiScore, g.score)), 1141, 52, 19, INK, 900, 'center');
+  if (Math.floor(g.time * 1.6) % 2 === 0) head(ctx, 'PRESS ENTER OR TAP TO INSERT COIN', 640, 140, 19, GOLD);
   // stat tiles: black slabs, gold numerals
   const tiles = [
     [TOTAL_WAVES, 'WAVES'], [TOTAL_ENEMIES, 'FOES AFLOAT'], [ENEMY_ORDER.length, 'FOE TYPES'],
@@ -648,79 +773,79 @@ function drawCatalogue(ctx, g, hiScore) {
     const x = 28 + i * (tw + 8);
     ctx.save();
     ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 4;
-    ctx.fillStyle = '#14100c'; rr(ctx, x, 106, tw, 58, 8); ctx.fill();
+    ctx.fillStyle = '#14100c'; rr(ctx, x, 274, tw, 48, 8); ctx.fill();
     ctx.restore();
-    ctx.strokeStyle = GOLD; ctx.lineWidth = 1.6; rr(ctx, x, 106, tw, 58, 8); ctx.stroke();
-    txt(ctx, String(v), x + tw / 2, 140, 27, GOLD, 900, 'center');
-    txt(ctx, label, x + tw / 2, 157, 10.5, CREAM, 700, 'center');
+    ctx.strokeStyle = GOLD; ctx.lineWidth = 1.6; rr(ctx, x, 274, tw, 48, 8); ctx.stroke();
+    txt(ctx, String(v), x + tw / 2, 307, 25, GOLD, 900, 'center');
+    txt(ctx, label, x + tw / 2, 318, 10.5, CREAM, 700, 'center');
   });
   // campaign strip: the ten waves as chips
   const cw = (VIEW_W - 56 - 9 * 6) / 10;
   WAVES.forEach((wv, i) => {
     const x = 28 + i * (cw + 6);
     ctx.fillStyle = wv.boss ? '#4a2a14' : '#17333c';
-    rr(ctx, x, 174, cw, 30, 6); ctx.fill();
-    ctx.strokeStyle = 'rgba(248,236,212,0.3)'; ctx.lineWidth = 1; rr(ctx, x, 174, cw, 30, 6); ctx.stroke();
+    rr(ctx, x, 330, cw, 26, 6); ctx.fill();
+    ctx.strokeStyle = 'rgba(248,236,212,0.3)'; ctx.lineWidth = 1; rr(ctx, x, 330, cw, 26, 6); ctx.stroke();
     const chipName = (i + 1) + ' ' + wv.name;
     ctx.font = '700 10px ' + F;
     const chipPx = Math.min(10, 10 * (cw - 10) / Math.max(1, ctx.measureText(chipName).width));
-    txt(ctx, chipName, x + cw / 2, 193, chipPx, wv.boss ? '#ffb27a' : CREAM, 700, 'center');
+    txt(ctx, chipName, x + cw / 2, 348, chipPx, wv.boss ? '#ffb27a' : CREAM, 700, 'center');
   });
-  // foe cards
+  // foe cards - the cast in paint now, where a painting of them exists
   const ew = (VIEW_W - 56 - 5 * 10) / 6;
   ENEMY_ORDER.forEach((key, i) => {
     const e = ENEMIES[key];
-    const x = 28 + i * (ew + 10), y = 216, h = 218;
+    const x = 28 + i * (ew + 10), y = 362, h = 184;
     card(ctx, x, y, ew, h);
-    drawEnemy(ctx, { type: key, def: e, x: x + ew / 2, y: y + 56, hp: e.hp, radius: 29, t: 0, phase: 0 }, 0);
+    const foe = { type: key, def: e, x: x + ew / 2, y: y + 48, hp: e.hp, radius: 29, t: 0, phase: 0 };
+    if (!drawPaintedEnemy(ctx, foe, 0, 1)) drawEnemy(ctx, foe, 0);
     drawGlyph(ctx, key, x + ew - 44, y + 14);
-    txt(ctx, e.name, x + ew / 2, y + 122, 16.5, INK, 900, 'center');
-    txt(ctx, e.points + ' PTS', x + ew / 2, y + 144, 14, GOLD_DARK, 900, 'center');
-    txt(ctx, e.desc.toUpperCase(), x + ew / 2, y + 163, 10.5, LABEL, 700, 'center');
-    wrap(ctx, 'BEAT IT: ' + BEAT_IT[key], x + 10, y + 186, ew - 20, 11.5, 14, TEAL, 700, 'center');
+    txt(ctx, e.name, x + ew / 2, y + 104, 16.5, INK, 900, 'center');
+    txt(ctx, e.points + ' PTS', x + ew / 2, y + 123, 14, GOLD_DARK, 900, 'center');
+    txt(ctx, e.desc.toUpperCase(), x + ew / 2, y + 139, 10.5, LABEL, 700, 'center');
+    wrap(ctx, 'BEAT IT: ' + BEAT_IT[key], x + 10, y + 158, ew - 20, 11.5, 12.5, TEAL, 700, 'center');
   });
   // weapon + salvage cards
-  const aw = (VIEW_W - 56 - 7 * 9) / 8, ay = 446, ah = 108;
+  const aw = (VIEW_W - 56 - 7 * 9) / 8, ay = 554, ah = 92;
   WEAPON_ORDER.forEach((key, i) => {
     const wpn = WEAPONS[key];
     const x = 28 + i * (aw + 9);
     card(ctx, x, ay, aw, ah);
     ctx.fillStyle = wpn.color; rr(ctx, x + 2, ay + 2, aw - 4, 7, 3); ctx.fill();
-    txt(ctx, wpn.name, x + aw / 2, ay + 34, 13, INK, 900, 'center');
-    txt(ctx, 'DMG ' + wpn.dmg + ' · ' + wpn.rate + '/s · PIERCE ' + wpn.pierce, x + aw / 2, ay + 55, 11, LABEL, 700, 'center');
-    wrap(ctx, WEAPON_TIP[key], x + 8, ay + 76, aw - 16, 11, 13.5, TEAL, 700, 'center');
+    txt(ctx, wpn.name, x + aw / 2, ay + 29, 13, INK, 900, 'center');
+    txt(ctx, 'DMG ' + wpn.dmg + ' · ' + wpn.rate + '/s · PIERCE ' + wpn.pierce, x + aw / 2, ay + 47, 11, LABEL, 700, 'center');
+    wrap(ctx, WEAPON_TIP[key], x + 8, ay + 65, aw - 16, 11, 12, TEAL, 700, 'center');
   });
   Object.keys(POWERUPS).forEach((key, i) => {
     const p = POWERUPS[key];
     const x = 28 + (3 + i) * (aw + 9);
     card(ctx, x, ay, aw, ah);
-    drawPowerup(ctx, { kind: key, def: p, x: x + aw / 2, y: ay + 26, vy: 0, t: 0 }, 0);
-    txt(ctx, p.name, x + aw / 2, ay + 58, 13, INK, 900, 'center');
-    wrap(ctx, p.desc.toUpperCase(), x + 8, ay + 78, aw - 16, 11, 13.5, TEAL, 700, 'center');
+    drawPowerup(ctx, { kind: key, def: p, x: x + aw / 2, y: ay + 24, vy: 0, t: 0 }, 0);
+    txt(ctx, p.name, x + aw / 2, ay + 50, 13, INK, 900, 'center');
+    wrap(ctx, p.desc.toUpperCase(), x + 8, ay + 68, aw - 16, 11, 12, TEAL, 700, 'center');
   });
   // the service board
-  const my = 566, mh = 148;
+  const my = 654, mh = 122;
   card(ctx, 28, my, VIEW_W - 56, mh);
-  txt(ctx, 'THE SERVICE BOARD - ' + MEDALS.length + ' MEDALS, EVERY ONE EARNED INSIDE A SINGLE NIGHT', 42, my + 26, 15, INK, 900);
+  txt(ctx, 'THE SERVICE BOARD - ' + MEDALS.length + ' MEDALS, EVERY ONE EARNED INSIDE A SINGLE NIGHT', 42, my + 24, 15, INK, 900);
   let lx = 830;
   for (const tier of ['bronze', 'silver', 'gold']) {
     ctx.fillStyle = MEDAL_TIERS[tier].color;
-    ctx.beginPath(); ctx.arc(lx, my + 19, 6, 0, Math.PI * 2); ctx.fill();
-    txt(ctx, MEDAL_TIERS[tier].name, lx + 11, my + 24, 12, LABEL, 900);
+    ctx.beginPath(); ctx.arc(lx, my + 17, 6, 0, Math.PI * 2); ctx.fill();
+    txt(ctx, MEDAL_TIERS[tier].name, lx + 11, my + 22, 12, LABEL, 900);
     lx += 108;
   }
   MEDALS.forEach((m, i) => {
     const col = Math.floor(i / 8), rowI = i % 8;
-    const x = 42 + col * 402, y = my + 52 + rowI * 13.5;
+    const x = 42 + col * 402, y = my + 40 + rowI * 11.3;
     ctx.fillStyle = MEDAL_TIERS[m.tier].color;
     ctx.beginPath(); ctx.arc(x + 4, y - 3.5, 4.5, 0, Math.PI * 2); ctx.fill();
-    txt(ctx, (i + 1) + ' ' + m.name, x + 16, y, 11.5, INK, 900);
+    txt(ctx, (i + 1) + ' ' + m.name, x + 16, y, 11, INK, 900);
     const nw = ctx.measureText((i + 1) + ' ' + m.name).width;
-    txt(ctx, '- ' + m.desc, x + 22 + nw, y, 11, LABEL, 700);
+    txt(ctx, '- ' + m.desc, x + 22 + nw, y, 10.5, LABEL, 700);
   });
-  // controls + coin strip
-  txt(ctx, 'MOVE - ARROWS / WASD / MOUSE / DRAG      FIRE - SPACE / CLICK / TOUCH      P PAUSE · M SOUND', 640, 742, 14.5, CREAM, 700, 'center');
-  if (Math.floor(g.time * 1.6) % 2 === 0) head(ctx, 'PRESS ENTER OR TAP TO INSERT COIN', 640, 774, 19, GOLD);
+  // controls strip along the frame's foot
+  txt(ctx, 'MOVE - ARROWS / WASD / MOUSE / DRAG      FIRE - SPACE / CLICK / TOUCH      P PAUSE · M SOUND', 640, 790, 13.5, CREAM, 700, 'center');
 }
 
 // dotted movement-pattern glyphs for the catalogue cards

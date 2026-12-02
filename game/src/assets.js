@@ -2,15 +2,26 @@
 // The harbour's paintings: four generated canvases the game draws
 // itself from - storm water for the open waves, the Runaway Barge and
 // the Drowned Admiral as their own portraits, and the lamplit quay
-// behind the catalogue. They load once, up front; until one is ready
-// the renderer falls back to the plain painted board, so the game
-// never waits on a picture and never breaks without one.
+// behind the catalogue - and, since v6, six painted craft cut from
+// their sheets on black and keyed to alpha: the keeper's own skiff,
+// the drift raft, the rogue dinghy, the smuggler skiff, the drifting
+// mine and the waterspout, so the cast stands in the same painted
+// medium as the sea they sail. They load once, up front; until one is
+// ready the renderer falls back to the plain board and the vector
+// sprites, so the game never waits on a picture and never breaks
+// without one.
 
 const FILES = {
   waves: './assets/waves.jpg',
   barge: './assets/boss-barge.jpg',
   admiral: './assets/boss-admiral.jpg',
   quay: './assets/quay-menu.jpg',
+  skiff: './assets/sprite-skiff.png',
+  raft: './assets/sprite-raft.png',
+  dinghy: './assets/sprite-dinghy.png',
+  smuggler: './assets/sprite-smuggler.png',
+  mine: './assets/sprite-mine.png',
+  spout: './assets/sprite-spout.png',
 };
 
 const images = {};
@@ -46,4 +57,9 @@ export function paintingsReady() {
 export function painting(name) {
   const img = images[name];
   return img && img.complete && img.naturalWidth > 0 ? img : null;
+}
+
+// A decoded painted craft, same contract as painting().
+export function sprite(name) {
+  return painting(name);
 }
