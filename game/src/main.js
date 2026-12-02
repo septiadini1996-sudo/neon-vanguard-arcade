@@ -1,0 +1,65 @@
+// NEON VANGUARD - main.js
+// Boot and the frame loop: wires input, sound, simulation and rendering,
+// runs the cabinet states (menu, play, pause, game over, victory), and
+// serves the deterministic screenshot states when the page is opened with
+// ?shot=<name> (see shots.js).
+
+import { Game } from './sim.js';
+import { drawGame } from './render.js';
+import { Input } from './input.js';
+import { SoundBank } from './audio.js';
+import { makeRandom } from './random.js';
+import { buildShot } from './shots.js';
+import { VIEW_W, VIEW_H } from './config.js';
+
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+canvas.width = VIEW_W;
+canvas.height = VIEW_H;
+
+const sound = new SoundBank();
+const params = new URLSearchParams(location.search);
+const shotName = params.get('shot');
+let hiScore = 0;
+
+if (shotName) {
+  // Screenshot mode: build the frozen state, draw it once, flag ready.
+  const g = buildShot(shotName, Number(params.get('seed') || 1), sound);
+  drawGame(ctx, g, 42500);
+  document.title = 'shot-ready';
+} else {
+  const input = new Input(canvas);
+  let g = new Game(makeRandom((Date.now() % 2147483647) || 1), sound);
+  let paused = false;
+  let last = performance.now();
+
+  function frame(now) {
+    let dt = Math.min(0.033, (now - last) / 1000);
+    last = now;
+    if (input.takePress('enter', ' ', 'mouse', 'touch')) {
+      sound.unlock();
+      if (g.mode === 'menu' || g.mode === 'over' || g.mode === 'win') {
+        hiScore = Math.max(hiScore, g.score);
+        g = new Game(makeRandom((Date.now() % 2147483647) || 1), sound);
+        g.startRun();
+      }
+    }
+    if (input.takePress('p')) paused = !paused;
+    if (input.takePress('m')) { sound.muted = !sound.muted; }
+    if (!paused) g.update(dt, input);
+    else dt = 0;
+    drawGame(ctx, g, hiScore);
+    if (paused) {
+      ctx.fillStyle = 'rgba(4,6,15,0.6)';
+      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+      ctx.fillStyle = '#f5c542';
+      ctx.font = 'bold 44px "Arial Narrow", Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('PAUSED', VIEW_W / 2, VIEW_H / 2);
+      ctx.textAlign = 'left';
+    }
+    input.clearPresses();
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
