@@ -1,11 +1,21 @@
 // LAST LIGHT HARBOUR - render.js
 // All drawing. One cabinet system on every screen, borrowed from the
 // harbour-office school: cream ledger cards with ink borders on a dark
-// vignetted backdrop, the harbour mouth as a physical board of wet teal
-// water with a soft shadow, and - since v5 - real paintings under the
-// fight: generated storm water, the two great wrecks as portraits with
-// the boss anchored to his own painted hull, and the lamplit quay
-// behind the catalogue. One chunky display face for headlines
+// vignetted backdrop, the harbour mouth as a physical board, and -
+// since v5 - real paintings under the fight.
+//
+// v8 - THE SEA OF STORMS. The fight was always aerial - a skiff that
+// dodges like an aircraft cannot be a boat on water, and the fiction
+// now says so: the sea rose into the sky, the harbour floats on a sea
+// of storm-clouds, the lamp-skiff is a SKY-skiff and the great wrecks
+// are sky-barges, vessels of this sky-sea. The board's face is cloud
+// (indigo storm shadow, luminous tops), the wakes are vapour, mist
+// drifts between the layers, and one painterly grade pass settles
+// over the whole frame so paintings, sprites and paper read as one
+// world. The paintings under the fight: the storm cloud-sea, the two
+// great wrecks as portraits with the boss anchored to his own painted
+// hull, and the lamplit quay behind the catalogue. One chunky display
+// face for headlines
 // (always ink-outlined), black data on cream, and a fixed colour
 // language - teal for combo and system bonuses, yellow for scoring
 // events, red for danger only, gold for bests and grades, amber for the
@@ -46,10 +56,12 @@ const WEAPON_INK = { PULSE: '#c2571d', SPREAD: '#96700a', LANCE: '#b35c09' };
 // painting is drawn hull-anchored to the boss's own position, so the
 // painted hull IS the boss. hullCX/hullCY: the hull's centre as a
 // fraction of the portrait (measured on the paintings themselves);
-// zoomW: the portrait's width on the board. The Admiral hangs smaller
-// than the Barge: her sails tower so far above her hull that at the
-// Barge's scale they would slice on the board's rim at rest - at 400
-// wide her whole portrait rides inside the mouth, masts and all.
+// zoomW: the portrait's width on the board. The Admiral rode small
+// through v7 and read dim beside the Barge for it; since v8 she hangs
+// at near the Barge's scale, her masts melting into the storm at the
+// board's rim the way the Barge's quay always did - presence first,
+// and her three painted lanterns carry halos so the ghost-green light
+// she is known by burns at the new size too.
 // The deck guns stand at the sim's own volley origins (turretX in,
 // 52 down): the muzzles on the painting are the muzzles the storm
 // fires from, so a telegraph never lies about where a shot is born.
@@ -78,14 +90,14 @@ const PAINTED_BOSS = {
       { y0: 0.12, y1: 0.56, feather: 0.09, rollK: 1.0, bobK: 0.9, lag: 0.35 },
       { y0: 0.00, y1: 0.20, feather: 0.07, rollK: 0.3, bobK: 0.25, lag: 0 },
     ],
-    stack: [0.80, 0.15], lamp: [0.815, 0.17], lampRGB: '255,190,90',
+    stack: [0.80, 0.15], lamp: [0.815, 0.17], lampRGB: '255,190,90', poolA: 0.13,
     fires: [[0.47, 0.31], [0.63, 0.28]], waterFY: 0.615,
     fadeTopH: 128, fadeTopA: 0.96, fadeBotH: 120,
-    smokeRGB: '196,200,204', fireRGB: '255,140,50',
+    smokeRGB: '196,200,204', fireRGB: '255,140,50', actGlow: '255,120,45',
     actNames: ['UNDER WAY', 'BROADSIDE', 'BURNING LIST'],
   },
   VOIDMOTHER: {
-    img: 'admiral', hullCX: 0.462, hullCY: 0.449, zoomW: 560,
+    img: 'admiral', hullCX: 0.462, hullCY: 0.449, zoomW: 1040,
     rollAmp: 2.4, rollFreq: 0.7, bobAmp: 4, listMax: 4.5,
     bands: [
       { y0: 0.84, y1: 1.00, feather: 0, rollK: 0.25, bobK: 0.3, lag: 0 },
@@ -93,12 +105,16 @@ const PAINTED_BOSS = {
       { y0: 0.44, y1: 0.78, feather: 0.10, rollK: 1.0, bobK: 1.0, lag: 0.3 },
       { y0: 0.00, y1: 0.58, feather: 0.10, rollK: 1.35, bobK: 0.8, lag: 0.6 },
     ],
-    stack: [0.46, 0.80], lamp: [0.545, 0.555], lampRGB: '140,255,190',
+    stack: [0.46, 0.80], lamp: [0.545, 0.555], lampRGB: '140,255,190', poolA: 0.22,
+    // her three painted lanterns (portrait fractions, probed off the
+    // painting itself): each carries a halo in her lamp green, so the
+    // light she hunts by is hers at any size
+    halos: [[0.295, 0.36], [0.545, 0.555], [0.80, 0.30]],
     fires: [[0.44, 0.52], [0.58, 0.44]], waterFY: 0.88,
-    // the Admiral rides lower and smaller in the mouth: her melts
-    // are gentler, or the fades would eat the ship herself
-    fadeTopH: 88, fadeTopA: 0.60, fadeBotH: 70,
-    smokeRGB: '168,226,205', fireRGB: '140,255,190',
+    // at v8 scale her melts run deeper than the old small-portrait
+    // ones, or the rim would slice her masts in a straight line
+    fadeTopH: 120, fadeTopA: 0.80, fadeBotH: 90,
+    smokeRGB: '168,226,205', fireRGB: '140,255,190', actGlow: '140,255,190',
     actNames: ['UNDER WAY', 'LANTERNS RAISED', 'COMING APART'],
   },
 };
@@ -203,13 +219,14 @@ function drawBossBands(ctx, pb, ax, ay, bt, frac, extra) {
     ctx.drawImage(band.cv, dx, dy + band.y0 * dh, dw, (band.y1 - band.y0) * dh);
     ctx.restore();
   }
-  // the act's light on the hull: Act II smokes the lamp-warmth up,
-  // Act III burns orange over the whole wreck
+  // the act's light on the hull, in each wreck's own colour: the
+  // Barge burns lamp-orange, the Admiral's acts rise in her own
+  // lantern green - an orange wash fought her palette for two acts
   const act = bossAct(frac);
   if (act > 1) {
     const gr = ctx.createRadialGradient(ax, ay, 0, ax, ay, dw * 0.55);
-    gr.addColorStop(0, act === 2 ? 'rgba(255,150,60,0.10)' : 'rgba(255,90,30,0.16)');
-    gr.addColorStop(1, 'rgba(255,90,30,0)');
+    gr.addColorStop(0, 'rgba(' + pb.actGlow + ',' + (act === 2 ? '0.10' : '0.16') + ')');
+    gr.addColorStop(1, 'rgba(' + pb.actGlow + ',0)');
     ctx.fillStyle = gr;
     ctx.fillRect(ax - dw * 0.55, ay - dw * 0.55, dw * 1.1, dw * 1.1);
   }
@@ -287,6 +304,16 @@ const LAMP_POOLS = Array.from({ length: 7 }, () => ({
 }));
 const foamRng = makeRandom(23);
 const FOAM = Array.from({ length: 90 }, () => ({ x: foamRng.range(ARENA_X + 8, ARENA_R - 8), y: foamRng.range(84, VIEW_H - 30), r: foamRng.range(1, 3.2) }));
+// Drifting mist bands for the cloud-sea (v8): wide soft banks of
+// storm vapour that slide slowly across the board on the frame's own
+// clock, between the painted surface and the cast - the weather the
+// whole world shares, so a portrait never sits in different air than
+// the sprites flying over it.
+const mistRng = makeRandom(41);
+const MIST = Array.from({ length: 6 }, () => ({
+  y: mistRng.range(120, VIEW_H - 80), rx: mistRng.range(170, 300), ry: mistRng.range(13, 24),
+  a: mistRng.range(0.05, 0.10), speed: mistRng.range(4, 11), off: mistRng.range(0, 1200),
+}));
 
 function rr(ctx, x, y, w, h, r) {
   ctx.beginPath();
@@ -373,9 +400,53 @@ function endBackdrop(ctx) {
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 }
 
+// --------------------------------------------------- the unified grade
+// v8: ONE painterly grade over the whole frame, applied last, so the
+// paintings, the painted sprites, the vector cast and the cream
+// documents all sit in the same light and the same air - the death of
+// the pasted-photo read. Three strokes: a soft-light slate cast that
+// pulls every hue toward the storm's own blue; a halation bloom, warm
+// at the harbour's heart and cool at the edges; and a fixed-seed film
+// grain tiled over everything, paintings and paper alike.
+let grainPattern = null;
+function gradePass(ctx, t) {
+  ctx.save();
+  ctx.globalCompositeOperation = 'soft-light';
+  ctx.globalAlpha = 0.55;
+  ctx.fillStyle = 'rgb(84,116,164)';
+  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  ctx.restore();
+  const v = ctx.createRadialGradient(520, 390, 240, 520, 390, 920);
+  v.addColorStop(0, 'rgba(255,190,110,0.055)');
+  v.addColorStop(0.55, 'rgba(24,44,86,0.05)');
+  v.addColorStop(1, 'rgba(5,9,22,0.22)');
+  ctx.fillStyle = v;
+  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  if (!grainPattern) {
+    const cv = document.createElement('canvas');
+    cv.width = 128; cv.height = 128;
+    const c2 = cv.getContext('2d');
+    const gr = makeRandom(1234);
+    for (let i = 0; i < 2400; i++) {
+      const x = gr.range(0, 128), y = gr.range(0, 128);
+      const a = gr.range(0.04, 0.16);
+      c2.fillStyle = gr.next() < 0.5 ? 'rgba(255,246,230,' + a + ')' : 'rgba(4,6,12,' + a + ')';
+      c2.fillRect(x, y, 1.3, 1.3);
+    }
+    grainPattern = ctx.createPattern(cv, 'repeat');
+  }
+  ctx.save();
+  ctx.globalAlpha = 0.16;
+  ctx.fillStyle = grainPattern;
+  const ox = -Math.floor((t * 11) % 128), oy = -Math.floor((t * 7) % 128);
+  ctx.translate(ox, oy);
+  ctx.fillRect(0, 0, VIEW_W + 128, VIEW_H + 128);
+  ctx.restore();
+}
+
 export function drawGame(ctx, g, hiScore, history = []) {
   if (g.mode === 'menu') { lastBossSeen = null; sinkFx = null; menuBackdrop(ctx); drawCatalogue(ctx, g, hiScore); return; }
-  if (g.mode === 'over' || g.mode === 'win') { lastBossSeen = null; sinkFx = null; endBackdrop(ctx); drawEndScreen(ctx, g, hiScore, history); return; }
+  if (g.mode === 'over' || g.mode === 'win') { lastBossSeen = null; sinkFx = null; endBackdrop(ctx); drawEndScreen(ctx, g, hiScore, history); gradePass(ctx, g.time); return; }
   // the act watch: when a wreck crosses into Act II or III the board
   // calls the beat out loud before her next volley cycle commits
   if (g.boss) {
@@ -398,6 +469,7 @@ export function drawGame(ctx, g, hiScore, history = []) {
   if (g.mode === 'waveclear') drawCenterNote(ctx, g);
   drawActBanner(ctx, g);
   ctx.restore();
+  gradePass(ctx, g.time);
 }
 
 // The act telegraph: a harbour-office card called across the mouth
@@ -422,7 +494,7 @@ function drawActBanner(ctx, g) {
 // side edges melt into the deep teal the board is painted with, so
 // the portrait reads as the harbour itself, not a picture pasted on.
 function fadePaintingEdges(ctx, dx, dy, dw, dh, botH = 120) {
-  const base = '10,42,51';
+  const base = '13,33,56';
   const bot = ctx.createLinearGradient(0, dy + dh - botH, 0, dy + dh);
   bot.addColorStop(0, 'rgba(' + base + ',0)');
   bot.addColorStop(1, 'rgba(' + base + ',0.94)');
@@ -447,8 +519,8 @@ function fadePaintingEdges(ctx, dx, dy, dw, dh, botH = 120) {
 // instead of ending in a sliced straight line.
 function fadePaintingTop(ctx, dx, dw, h = 128, a = 0.96) {
   const top = ctx.createLinearGradient(0, 62, 0, 62 + h);
-  top.addColorStop(0, 'rgba(16,54,65,' + a + ')');
-  top.addColorStop(1, 'rgba(16,54,65,0)');
+  top.addColorStop(0, 'rgba(19,42,70,' + a + ')');
+  top.addColorStop(1, 'rgba(19,42,70,0)');
   ctx.fillStyle = top;
   ctx.fillRect(dx, 62, dw, h);
 }
@@ -470,11 +542,14 @@ function drawBoard(ctx, g) {
   // cream rim - a chart table of storm water under lamplight
   ctx.save();
   ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 22; ctx.shadowOffsetY = 10;
-  ctx.fillStyle = '#0a2027';
+  ctx.fillStyle = '#0a1826';
   rr(ctx, ARENA_X - 6, 62, ARENA_W + 12, VIEW_H - 68, 14); ctx.fill();
   ctx.restore();
+  // the board's face is storm-cloud now (v8): bright shoulder at the
+  // rim where the cloud tops catch the lamps, deepening to indigo
+  // storm shadow at the keel of the frame
   const grad = ctx.createLinearGradient(0, 62, 0, VIEW_H);
-  grad.addColorStop(0, '#14424e'); grad.addColorStop(0.6, '#0f3540'); grad.addColorStop(1, '#0a2a33');
+  grad.addColorStop(0, '#1b3a5c'); grad.addColorStop(0.6, '#132c47'); grad.addColorStop(1, '#0d2138');
   ctx.fillStyle = grad;
   rr(ctx, ARENA_X - 6, 62, ARENA_W + 12, VIEW_H - 68, 14); ctx.fill();
   ctx.save();
@@ -496,6 +571,15 @@ function drawBoard(ctx, g) {
     const wImg = painting('waves');
     if (wImg) {
       drawCover(ctx, wImg, ARENA_X - 6, 62, ARENA_W + 12, VIEW_H - 68, 0.5, 0.5);
+      // the cloud-sea cast over the open surface: the painting is
+      // graded as cloud at the asset, and the board settles one cool
+      // breath over it so its light matches the indigo board face
+      const cw = ctx.createLinearGradient(0, 62, 0, VIEW_H);
+      cw.addColorStop(0, 'rgba(70,120,190,0.10)');
+      cw.addColorStop(0.55, 'rgba(30,50,110,0.06)');
+      cw.addColorStop(1, 'rgba(8,16,40,0.16)');
+      ctx.fillStyle = cw;
+      ctx.fillRect(ARENA_X - 6, 62, ARENA_W + 12, VIEW_H - 68);
       painted = true;
     }
     // the sinking finale: the wreck the sim just took, going down on
@@ -516,8 +600,8 @@ function drawBoard(ctx, g) {
           const fx = sinkFx.x + (i / 8 - 0.5) * rect.dw * (0.55 + p * 0.3);
           const fr = (10 + i * 3.7) * (0.7 + p * 1.5);
           const gr = ctx.createRadialGradient(fx, wl, 0, fx, wl, fr);
-          gr.addColorStop(0, 'rgba(225,242,246,' + (0.30 * (1 - p * 0.4)).toFixed(3) + ')');
-          gr.addColorStop(1, 'rgba(225,242,246,0)');
+          gr.addColorStop(0, 'rgba(208,228,250,' + (0.30 * (1 - p * 0.4)).toFixed(3) + ')');
+          gr.addColorStop(1, 'rgba(208,228,250,0)');
           ctx.fillStyle = gr;
           ctx.beginPath(); ctx.ellipse(fx, wl, fr, fr * 0.4, 0, 0, Math.PI * 2); ctx.fill();
         }
@@ -525,6 +609,18 @@ function drawBoard(ctx, g) {
         fadePaintingEdges(ctx, rect.dx, rect.dy, rect.dw, rect.dh, spb.fadeBotH);
       }
     }
+  }
+  // the mist: banks of storm vapour drifting across the cloud-sea on
+  // the frame's own clock, over painting and plain board alike - one
+  // weather for the whole mouth, wreck portraits included
+  for (const m of MIST) {
+    const span = ARENA_W + m.rx * 2;
+    const mx = ARENA_X - m.rx + ((m.off + g.time * m.speed) % span);
+    const mg = ctx.createRadialGradient(mx, m.y, 0, mx, m.y, m.rx);
+    mg.addColorStop(0, 'rgba(196,220,245,' + m.a + ')');
+    mg.addColorStop(1, 'rgba(196,220,245,0)');
+    ctx.fillStyle = mg;
+    ctx.beginPath(); ctx.ellipse(mx, m.y, m.rx, m.ry, 0, 0, Math.PI * 2); ctx.fill();
   }
   // lamp pools: warm light resting on the wet water under everything
   for (const n of LAMP_POOLS) {
@@ -643,13 +739,14 @@ function drawBossLife(ctx, g) {
   ctx.rotate(disp.roll * 0.6);
   const poolW = disp.dw * 0.34 * (1 + 0.16 * Math.sin(disp.bt * pb.rollFreq));
   const pg = ctx.createRadialGradient(0, 0, 0, 0, 0, poolW);
-  pg.addColorStop(0, 'rgba(' + pb.lampRGB + ',0.13)');
+  pg.addColorStop(0, 'rgba(' + pb.lampRGB + ',' + pb.poolA + ')');
   pg.addColorStop(1, 'rgba(' + pb.lampRGB + ',0)');
   ctx.fillStyle = pg;
   ctx.beginPath(); ctx.ellipse(0, 0, poolW, poolW * 0.30, 0, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
-  // waterline foam: a worried line of white along the hull, shimmer
-  // running down her length, churn growing with her speed
+  // cloudline foam: a worried line of vapour along the hull where
+  // it shoulders the cloud-sea aside, shimmer running down her
+  // length, churn growing with her speed
   const speedK = Math.min(1, Math.abs(disp.vel) / 66);
   ctx.save();
   for (let i = 0; i <= 10; i++) {
@@ -657,8 +754,8 @@ function drawBossLife(ctx, g) {
     const fp = bossPoint(pb, disp, fx, pb.waterFY);
     const fr = (5 + 4 * Math.sin(t * 2.6 + i * 1.7)) * (0.75 + speedK * 0.55);
     const gr = ctx.createRadialGradient(fp.x, fp.y, 0, fp.x, fp.y, fr * 2.2);
-    gr.addColorStop(0, 'rgba(228,243,247,' + (0.10 + speedK * 0.10).toFixed(3) + ')');
-    gr.addColorStop(1, 'rgba(228,243,247,0)');
+    gr.addColorStop(0, 'rgba(210,230,250,' + (0.10 + speedK * 0.10).toFixed(3) + ')');
+    gr.addColorStop(1, 'rgba(210,230,250,0)');
     ctx.fillStyle = gr;
     ctx.beginPath(); ctx.ellipse(fp.x, fp.y, fr * 2.2, fr * 0.9, 0, 0, Math.PI * 2); ctx.fill();
   }
@@ -668,7 +765,7 @@ function drawBossLife(ctx, g) {
     const ep = bossPoint(pb, disp, end, pb.waterFY - 0.015);
     const lead = (end < 0.5 && disp.vel < 0) || (end > 0.5 && disp.vel > 0);
     const n = lead ? 5 : 3;
-    ctx.strokeStyle = 'rgba(232,246,250,' + (0.25 + speedK * 0.4).toFixed(3) + ')';
+    ctx.strokeStyle = 'rgba(214,234,252,' + (0.25 + speedK * 0.4).toFixed(3) + ')';
     ctx.lineWidth = 1.8; ctx.lineCap = 'round';
     for (let i = 0; i < n; i++) {
       const ph = t * 5 + i * 1.93 + (end < 0.5 ? 0 : 2.4);
@@ -712,6 +809,23 @@ function drawBossLife(ctx, g) {
   ctx.fillStyle = '#fff6da';
   ctx.beginPath(); ctx.arc(lampPt.x, lampPt.y, hunting ? 4.6 : 3.6, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
+  // the painted lanterns' halos (the Admiral's three): soft green
+  // blooms riding the hull band's own roll, breathing on the boss
+  // clock - her signature brightness, so she reads lit from within
+  // her own painting instead of pasted over the board's light
+  if (pb.halos) {
+    ctx.save();
+    for (let i = 0; i < pb.halos.length; i++) {
+      const hp = bossPoint(pb, disp, pb.halos[i][0], pb.halos[i][1]);
+      const hr = 30 + 5 * Math.sin(disp.bt * 2 + i * 2.1);
+      const hg = ctx.createRadialGradient(hp.x, hp.y, 0, hp.x, hp.y, hr);
+      hg.addColorStop(0, 'rgba(' + pb.lampRGB + ',' + (0.20 + 0.06 * Math.sin(disp.bt * 2 + i * 2.1)).toFixed(3) + ')');
+      hg.addColorStop(1, 'rgba(' + pb.lampRGB + ',0)');
+      ctx.fillStyle = hg;
+      ctx.beginPath(); ctx.arc(hp.x, hp.y, hr, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
   // smoke (the Barge) or ghost-mist (the Admiral): Act II breathes
   // it, Act III pours it dark and doubled - deterministic puffs on a
   // fixed cycle, rising off the stack point as the hull rolls
@@ -822,20 +936,20 @@ function drawPaintedGuns(ctx, g) {
   }
 }
 
-// A wake: white water trailing a hull that is making way. Three foam
-// ellipses astern, each fainter and wider, shimmering a little with
-// the sea's own time - a moving thing on the painted water must drag
-// the water with it, or it reads as a sticker.
+// A wake: cloud vapour trailing a hull that is making way through
+// the Sea of Storms. Three banks astern, each fainter and wider,
+// shimmering a little with the storm's own time - a moving thing on
+// the cloud-sea must drag the cloud with it, or it reads as a sticker.
 function wakeTrail(ctx, x, y, r, t, phase) {
   ctx.save();
   for (let i = 0; i < 3; i++) {
     const wy = y - r * (1.1 + i * 0.62);
-    const wr = r * (0.95 - i * 0.16) * (1 + 0.07 * Math.sin(t * 3 + phase + i * 1.3));
+    const wr = r * (1.1 - i * 0.13) * (1 + 0.07 * Math.sin(t * 3 + phase + i * 1.3));
     const gr = ctx.createRadialGradient(x, wy, 0, x, wy, wr);
-    gr.addColorStop(0, 'rgba(215,240,246,' + (0.14 - i * 0.04).toFixed(3) + ')');
-    gr.addColorStop(1, 'rgba(215,240,246,0)');
+    gr.addColorStop(0, 'rgba(205,226,248,' + (0.13 - i * 0.035).toFixed(3) + ')');
+    gr.addColorStop(1, 'rgba(205,226,248,0)');
     ctx.fillStyle = gr;
-    ctx.beginPath(); ctx.ellipse(x, wy, wr, wr * 0.42, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(x, wy, wr, wr * 0.46, 0, 0, Math.PI * 2); ctx.fill();
   }
   ctx.restore();
 }
@@ -903,12 +1017,17 @@ function drawEntities(ctx, g) {
   }
   const s = g.ship;
   if (!s.dead) {
-    // the skiff's wake: white water churning behind the stern
+    // the sky-skiff's wake: cloud churned up behind the stern - a
+    // soft vapour tongue, not white water, since the sea is storm
     const base = SHIP.radius * SHIP_SCALE * 0.82;
     const flick = 15 + Math.sin(g.time * 40) * 6;
-    ctx.fillStyle = 'rgba(225,242,246,0.8)';
+    ctx.fillStyle = 'rgba(208,230,250,0.5)';
     ctx.beginPath();
-    ctx.moveTo(s.x - 9, s.y + base); ctx.lineTo(s.x, s.y + base + flick); ctx.lineTo(s.x + 9, s.y + base);
+    ctx.moveTo(s.x - 13, s.y + base); ctx.lineTo(s.x, s.y + base + flick + 5); ctx.lineTo(s.x + 13, s.y + base);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(230,242,252,0.75)';
+    ctx.beginPath();
+    ctx.moveTo(s.x - 8, s.y + base); ctx.lineTo(s.x, s.y + base + flick); ctx.lineTo(s.x + 8, s.y + base);
     ctx.closePath(); ctx.fill();
     if (s.shieldT <= 0 || Math.floor(g.time * 10) % 2 === 0) {
       if (!drawPaintedSkiff(ctx, s.x, s.y, SHIP.radius, s.shield, s.tilt, SHIP_SCALE)) {
@@ -1066,7 +1185,7 @@ function drawPanelColumn(ctx, g) {
   // MISSION
   card(ctx, x, 76, w, 102);
   cardTitle(ctx, x, 76, w, 'MISSION');
-  const endY = wrap(ctx, 'HOLD THE HARBOUR MOUTH ALL NIGHT', x + 14, 76 + 56, w - 28, 15, 18, INK, 700);
+  const endY = wrap(ctx, 'HOLD THE SKY-HARBOUR ALL NIGHT', x + 14, 76 + 56, w - 28, 15, 18, INK, 700);
   txt(ctx, 'GREAT WRECKS AT WAVE 5 AND WAVE 10', x + 14, endY + 20, 13, LABEL, 700);
   const ms = medalSummary(g.medals);
   txt(ctx, 'MEDALS ' + ms.total + ' OF ' + MEDALS.length + '  ·  B ' + ms.bronze + ' · S ' + ms.silver + ' · G ' + ms.gold, x + 14, endY + 40, 13, GOLD_DARK, 900);
@@ -1189,7 +1308,7 @@ function drawCatalogue(ctx, g, hiScore) {
   // game's name, its promise and the coin line laid over the paint.
   // Every document hangs below it, slimmer than it was.
   head(ctx, 'LAST LIGHT HARBOUR', 30, 62, 52, YELLOW, 'left');
-  txt(ctx, '10-WAVE STORM DEFENCE - ONE SKIFF, ONE LAMP, NO SHELTER', 32, 90, 15, TEAL_BRIGHT, 900);
+  txt(ctx, 'THE SEA ROSE INTO THE SKY - SKY-SKIFFS SAIL THE STORM, AND LAMPS ARE HOW YOU SEE', 32, 90, 15, TEAL_BRIGHT, 900);
   card(ctx, 1032, 22, 218, 46, CREAM_HI);
   txt(ctx, 'BEST ' + fmt(Math.max(hiScore, g.score)), 1141, 52, 19, INK, 900, 'center');
   if (Math.floor(g.time * 1.6) % 2 === 0) head(ctx, 'PRESS ENTER OR TAP TO INSERT COIN', 640, 140, 19, GOLD);
@@ -1407,7 +1526,7 @@ function drawMomentPanel(ctx, g, win) {
   card(ctx, x, y, w, h);
   txt(ctx, 'THE LAST MOMENT - WAVE ' + g.waveNumber(), x + 16, y + 32, 15.5, INK, 900);
   const mx = x + 16, my = y + 46, mw = w - 32, mh = 176;
-  ctx.fillStyle = '#0f3540'; rr(ctx, mx, my, mw, mh, 6); ctx.fill();
+  ctx.fillStyle = '#132c47'; rr(ctx, mx, my, mw, mh, 6); ctx.fill();
   ctx.strokeStyle = 'rgba(29,21,8,0.6)'; ctx.lineWidth = 2; rr(ctx, mx, my, mw, mh, 6); ctx.stroke();
   const lm = g.lastMoment;
   if (lm) {
@@ -1417,6 +1536,32 @@ function drawMomentPanel(ctx, g, win) {
       ctx.fillStyle = '#ff7847';
       ctx.beginPath(); ctx.arc(sx(b.x), sy(b.y), 2.2, 0, Math.PI * 2); ctx.fill();
     }
+    // the burst the skiff went down in: a struck bloom of light and
+    // sparks at her last position, so the inset replays the moment
+    // as a scene - she did not fade, she was hit
+    const bx = sx(lm.ship.x), by = sy(lm.ship.y);
+    const bg = ctx.createRadialGradient(bx, by, 0, bx, by, 34);
+    bg.addColorStop(0, 'rgba(255,214,140,0.55)');
+    bg.addColorStop(0.4, 'rgba(255,140,60,0.28)');
+    bg.addColorStop(1, 'rgba(255,140,60,0)');
+    ctx.fillStyle = bg;
+    ctx.beginPath(); ctx.arc(bx, by, 34, 0, Math.PI * 2); ctx.fill();
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,224,160,0.9)'; ctx.lineWidth = 1.8; ctx.lineCap = 'round';
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2 + 0.35;
+      const r0 = 8, r1 = 15 + (i % 3) * 6;
+      ctx.beginPath();
+      ctx.moveTo(bx + Math.cos(a) * r0, by + Math.sin(a) * r0);
+      ctx.lineTo(bx + Math.cos(a) * r1, by + Math.sin(a) * r1);
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(255,240,200,0.95)';
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * Math.PI * 2 + 1.1;
+      ctx.beginPath(); ctx.arc(bx + Math.cos(a) * (13 + (i % 2) * 7), by + Math.sin(a) * (13 + (i % 2) * 7), 1.7, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
     for (const e of lm.enemies) {
       const def = ENEMIES[e.type];
       drawEnemy(ctx, { type: e.type, def, x: sx(e.x), y: sy(e.y), hp: def.hp, radius: def.radius * 0.38, t: 0, phase: 0 }, 0);

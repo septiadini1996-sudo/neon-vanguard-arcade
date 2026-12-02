@@ -72,55 +72,69 @@ export function buildShot(name, seed, sound) {
   }
 
   if (name === 'boss') {
-    // Slot 3: the v3 mid-fight scene, kept whole and rethemed - wave 3,
-    // the skiff runs the SEARCHLIGHT under a weave of petrels and rafts,
-    // a ROGUE DINGHY about to fire (telegraph + danger pill live),
-    // one wreck still bursting, a salvage crate falling, HUD live.
+    // Slot 3 (v8): the slot named boss finally holds the boss - the
+    // DROWNED ADMIRAL fight itself, wave 10, staged from the same
+    // seed bookkeeping as the 'damage' extra so the record stays
+    // truthful. She stands at half hull (210/420, Act II, ghost-mist
+    // smoking) at the sway's extreme - b.t = 2.67 puts her hull band
+    // at full roll while her sails, lagging furthest, over-roll past
+    // it, so the bands' flex reads in the frozen frame itself. Her
+    // volley is charging (intentT 0.45): the hunting lantern is
+    // locked on the skiff and the deck guns breathe - telegraph as
+    // light. The rank stands at its ceiling below her: combo x8,
+    // MAX CHAIN, the bleed bar three-quarters fed.
     g.mode = 'play';
-    g.waveIdx = 2;
-    g.score = 12750; g.lives = 2; g.credits = 3;
-    // the rank at its ceiling: combo x8, MAX CHAIN on the pill, and
-    // the bleed bar still three-quarters fed - the frame proves the
-    // multiplier and its clock in a single glance
-    g.combo = 8; g.bestCombo = 8; g.comboTimer = 1.9;
-    g.stats = { shots: 412, hits: 301, kills: 23, grazes: 5, wavesCleared: 2 };
-    g.ship.x = ARENA_X + 400; g.ship.y = 648; g.ship.tilt = 1;
-    g.weapon = 'SPREAD'; g.weaponT = 14;
-    // a crowded mid-fight: thirteen hostiles on the board at once, the
-    // weave packed shoulder to shoulder across the upper two-thirds
-    placeEnemy(g, 'WEAVER', 205, 215); placeEnemy(g, 'WEAVER', 330, 165, 1); placeEnemy(g, 'WEAVER', 480, 230);
-    placeEnemy(g, 'WEAVER', 610, 175); placeEnemy(g, 'WEAVER', 745, 245);
-    placeEnemy(g, 'DRIFTER', 150, 325); placeEnemy(g, 'DRIFTER', 300, 400); placeEnemy(g, 'DRIFTER', 430, 305);
-    placeEnemy(g, 'DRIFTER', 520, 350); placeEnemy(g, 'DRIFTER', 715, 135); placeEnemy(g, 'DRIFTER', 800, 335);
-    const gunner = placeEnemy(g, 'GUNNER', 640, 300, 1);
-    gunner.fireT = 0.4;
-    placeEnemy(g, 'GUNNER', 185, 455);
-    bulletFan(g, 5, true, 720, 620, ARENA_X + 400);
-    bulletFan(g, 4, true, 780, 452, ARENA_X + 400);
-    g.eBullets.push({ x: 618, y: 380, vx: -60, vy: 220, r: 4, grazed: false });
-    g.eBullets.push({ x: 660, y: 430, vx: -40, vy: 230, r: 4, grazed: true });
-    g.eBullets.push({ x: 372, y: 560, vx: 30, vy: 235, r: 4, grazed: false });
-    g.eBullets.push({ x: 215, y: 520, vx: 40, vy: 225, r: 4, grazed: false });
-    g.eBullets.push({ x: 168, y: 548, vx: -25, vy: 230, r: 4, grazed: false });
-    // one wreck still bursting in the middle of the formation, and the
-    // graze sparks still flying off the ship's wing
-    g.burst(388, 272, '#cfd8dc', 18, 240);
-    g.burst(388, 272, '#ffffff', 8, 180);
-    g.burst(396, 264, '#ffd23e', 8, 200);
-    debris(g, 388, 272, ['#cfd8dc', '#ffd23e', '#ffffff', '#e0a458']);
-    g.burst(452, 632, '#7fd4e8', 7, 130);
-    g.burst(446, 640, '#ffffff', 5, 100);
-    g.powerups.push({ kind: 'LANCE', def: POWERUPS.LANCE, x: 742, y: 452, vy: 95, t: 0 });
-    g.floaters.push({ x: 420, y: 250, text: '+1,200', t: 0.2, color: '#ffd23e' });
-    g.floaters.push({ x: 388, y: 308, text: '150 x COMBO 8 = 1,200', t: 0.2, color: '#ffd23e', math: true });
-    g.floaters.push({ x: 520, y: 578, text: 'CLOSE SHAVE +25', t: 0.1, color: '#7fd4e8' });
-    g.floaters.push({ x: 388, y: 232, text: 'x8', t: 0.2, color: '#f5c542', badge: true });
-    g.floaters.push({ x: ARENA_X + 400, y: 596, text: 'x8', t: 0.2, color: '#f5c542', badge: true });
+    g.startWave(9);
     g.spawnQueue = [];
+    g.bannerT = 0;
+    g.score = 46500; g.lives = 2; g.credits = 3;
+    g.combo = 8; g.bestCombo = 8; g.comboTimer = 1.9;
+    g.stats = { shots: 1690, hits: 1240, kills: 87, grazes: 21, wavesCleared: 9 };
+    g.ship.x = ARENA_X + 330; g.ship.y = 655; g.ship.tilt = 1;
+    g.weapon = 'LANCE'; g.weaponT = 13;
+    const b = g.boss;
+    b.x = ARENA_X + 452; b.y = 252; b.hp = 210; b.t = 2.67;
+    b.intent = 'AIMED VOLLEY'; b.intentT = 0.45; b.volleyT = 1.85;
+    b.radialT = 4.2;
+    // the LANCE column: ship to hull, bolts strung along the line,
+    // and the strikes sparking where they meet her
+    for (const y of [452, 512, 572, 622]) {
+      g.pBullets.push({ x: g.ship.x, y, vx: 0, vy: -900, dmg: 3, pierce: 9, color: '#ffb02e', r: 5 });
+    }
+    g.burst(g.ship.x - 6, 428, '#a8e6cd', 6, 120);
+    g.burst(g.ship.x + 8, 436, '#ffffff', 4, 90);
+    // her escorts, mid-behaviour around her: petrels riding above,
+    // the dive and gun craft working her flanks, rafts below
+    placeEnemy(g, 'WEAVER', 190, 420); placeEnemy(g, 'WEAVER', 705, 405);
+    placeEnemy(g, 'DIVER', 620, 520);
+    const gunner = placeEnemy(g, 'GUNNER', 215, 545);
+    gunner.fireT = 0.4;
+    placeEnemy(g, 'DRIFTER', 655, 585); placeEnemy(g, 'DRIFTER', 160, 600);
+    placeEnemy(g, 'DRIFTER', 320, 505); placeEnemy(g, 'WEAVER', 470, 585);
+    // her aimed fire already in the air, threading down at the skiff
+    g.eBullets.push({ x: 430, y: 470, vx: -20, vy: 235, r: 4, grazed: false });
+    g.eBullets.push({ x: 520, y: 452, vx: 24, vy: 228, r: 4, grazed: false });
+    g.eBullets.push({ x: 372, y: 566, vx: 28, vy: 240, r: 4, grazed: true });
+    g.eBullets.push({ x: 610, y: 540, vx: -30, vy: 222, r: 4, grazed: false });
+    // one escort caught breaking apart off her stern quarter, the
+    // kill's arithmetic printed in the scene at combo ceiling
+    g.burst(655, 585, '#cfd8dc', 18, 240);
+    g.burst(655, 585, '#ffffff', 8, 180);
+    g.burst(663, 577, '#ffd23e', 8, 200);
+    debris(g, 655, 585, ['#cfd8dc', '#ffd23e', '#ffffff', '#e0a458']);
+    // close-shave sparks off the skiff's gunwale as she threads it
+    g.burst(402, 640, '#7fd4e8', 7, 130);
+    g.burst(396, 648, '#ffffff', 5, 100);
+    g.floaters.push({ x: 655, y: 562, text: '+1,200', t: 0.2, color: '#ffd23e' });
+    g.floaters.push({ x: 655, y: 622, text: '150 x COMBO 8 = 1,200', t: 0.2, color: '#ffd23e', math: true });
+    g.floaters.push({ x: 655, y: 534, text: 'x8', t: 0.2, color: '#f5c542', badge: true });
+    g.floaters.push({ x: 492, y: 610, text: 'CLOSE SHAVE +25', t: 0.1, color: '#7fd4e8' });
+    g.floaters.push({ x: ARENA_X + 330, y: 604, text: 'x8', t: 0.2, color: '#f5c542', badge: true });
     seedRun(g, {
-      killsByWeapon: { PULSE: 14, SPREAD: 9, LANCE: 0 },
-      killsByType: { DRIFTER: 12, WEAVER: 8, GUNNER: 3 },
-      hitlessWaves: 1, powerups: 3,
+      killsByWeapon: { PULSE: 37, SPREAD: 23, LANCE: 27 },
+      killsByType: { DRIFTER: 35, WEAVER: 20, DIVER: 11, GUNNER: 11, CARRIER: 5, JUGGERNAUT: 4 },
+      bossKills: { DREADNOUGHT: 1 }, bossHits: 64,
+      hitlessWaves: 2, shieldAbsorbs: 1, powerups: 8,
     });
     // the frame's own scoring moment is the newest feed entry
     g.scoreFeed.length = 0;
@@ -359,7 +373,10 @@ export function buildShot(name, seed, sound) {
       { type: 'JUGGERNAUT', x: 300, y: 240 }, { type: 'GUNNER', x: 620, y: 200 }, { type: 'DRIFTER', x: 500, y: 330 },
     ],
     boss: null,
-    eBullets: [{ x: 470, y: 560 }, { x: 430, y: 520 }, { x: 520, y: 600 }, { x: 380, y: 580 }],
+    eBullets: [
+      { x: 470, y: 560 }, { x: 430, y: 520 }, { x: 520, y: 600 }, { x: 380, y: 580 },
+      { x: 455, y: 602 }, { x: 492, y: 545 }, { x: 415, y: 618 },
+    ],
   };
   g.deaths = [
     { wave: 2, cause: 'RAMMED BY A STORM PETREL' },

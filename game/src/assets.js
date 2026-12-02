@@ -1,7 +1,10 @@
 // LAST LIGHT HARBOUR - assets.js
 // The harbour's paintings: four generated canvases the game draws
-// itself from - storm water for the open waves, the Runaway Barge and
-// the Drowned Admiral as their own portraits, and the lamplit quay
+// itself from - the storm cloud-sea for the open board (the old storm
+// water, regraded in v8 until it reads as cloud banks over indigo
+// shadow: this harbour floats, and its sea is weather), the Runaway
+// Barge and the Drowned Admiral as their own portraits, and the
+// lamplit quay
 // behind the catalogue - and, since v6, six painted craft cut from
 // their sheets on black and keyed to alpha: the keeper's own skiff,
 // the drift raft, the rogue dinghy, the smuggler skiff, the drifting
