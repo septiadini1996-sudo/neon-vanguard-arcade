@@ -57,11 +57,10 @@ const WEAPON_INK = { PULSE: '#c2571d', SPREAD: '#96700a', LANCE: '#b35c09' };
 // painted hull IS the boss. hullCX/hullCY: the hull's centre as a
 // fraction of the portrait (measured on the paintings themselves);
 // zoomW: the portrait's width on the board. The Admiral rode small
-// through v7 and read dim beside the Barge for it; since v8 she hangs
-// at near the Barge's scale, her masts melting into the storm at the
-// board's rim the way the Barge's quay always did - presence first,
-// and her three painted lanterns carry halos so the ghost-green light
-// she is known by burns at the new size too.
+// through v7 and read dim beside the Barge for it; v8 raised her to
+// presence, and v9 repaints her outright as a sky-galleon on cloud
+// banks - the first portrait born in the Sea of Storms, her three
+// painted lanterns carrying halos in the green she is known by.
 // The deck guns stand at the sim's own volley origins (turretX in,
 // 52 down): the muzzles on the painting are the muzzles the storm
 // fires from, so a telegraph never lies about where a shot is born.
@@ -97,23 +96,28 @@ const PAINTED_BOSS = {
     actNames: ['UNDER WAY', 'BROADSIDE', 'BURNING LIST'],
   },
   VOIDMOTHER: {
-    img: 'admiral', hullCX: 0.462, hullCY: 0.449, zoomW: 1040,
+    // v9: her portrait is a new painting made for the Sea of Storms -
+    // a broadside sky-galleon riding cloud banks, no water, no dock
+    // scenery to melt against the board. Taller than the old top-down
+    // wreck, so she hangs a touch narrower; every fraction below was
+    // probed off this painting (lanterns grounded, hull line walked).
+    img: 'admiral', hullCX: 0.50, hullCY: 0.40, zoomW: 880,
     rollAmp: 2.4, rollFreq: 0.7, bobAmp: 4, listMax: 4.5,
     bands: [
-      { y0: 0.84, y1: 1.00, feather: 0, rollK: 0.25, bobK: 0.3, lag: 0 },
-      { y0: 0.64, y1: 0.96, feather: 0.08, rollK: 0.85, bobK: 1.15, lag: 0.15 },
-      { y0: 0.44, y1: 0.78, feather: 0.10, rollK: 1.0, bobK: 1.0, lag: 0.3 },
-      { y0: 0.00, y1: 0.58, feather: 0.10, rollK: 1.35, bobK: 0.8, lag: 0.6 },
+      { y0: 0.66, y1: 1.00, feather: 0, rollK: 0.25, bobK: 0.3, lag: 0 },
+      { y0: 0.40, y1: 0.78, feather: 0.10, rollK: 0.85, bobK: 1.15, lag: 0.15 },
+      { y0: 0.20, y1: 0.58, feather: 0.10, rollK: 1.0, bobK: 1.0, lag: 0.3 },
+      { y0: 0.00, y1: 0.46, feather: 0.10, rollK: 1.35, bobK: 0.8, lag: 0.6 },
     ],
-    stack: [0.46, 0.80], lamp: [0.545, 0.555], lampRGB: '140,255,190', poolA: 0.22,
-    // her three painted lanterns (portrait fractions, probed off the
-    // painting itself): each carries a halo in her lamp green, so the
-    // light she hunts by is hers at any size
-    halos: [[0.295, 0.36], [0.545, 0.555], [0.80, 0.30]],
-    fires: [[0.44, 0.52], [0.58, 0.44]], waterFY: 0.88,
-    // at v8 scale her melts run deeper than the old small-portrait
-    // ones, or the rim would slice her masts in a straight line
-    fadeTopH: 120, fadeTopA: 0.80, fadeBotH: 90,
+    stack: [0.50, 0.69], lamp: [0.581, 0.464], lampRGB: '140,255,190', poolA: 0.22,
+    // her three painted lanterns: the great lantern at her stern,
+    // one on the stern gallery, one on the rail amidships - and the
+    // rail light is the lamp she hunts by, so it carries the cone
+    halos: [[0.893, 0.274], [0.842, 0.426], [0.581, 0.464]],
+    fires: [[0.46, 0.575], [0.66, 0.47]], waterFY: 0.68,
+    // her melts run a touch shallower than v8's: her sail tops cross
+    // the rim as ghost cloth dissolving into the storm, never sliced
+    fadeTopH: 110, fadeTopA: 0.72, fadeBotH: 90,
     smokeRGB: '168,226,205', fireRGB: '140,255,190', actGlow: '140,255,190',
     actNames: ['UNDER WAY', 'LANTERNS RAISED', 'COMING APART'],
   },
