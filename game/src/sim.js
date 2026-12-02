@@ -1,7 +1,7 @@
-// NEON VANGUARD - sim.js
-// The whole game state and its step: spawning from the campaign manifest,
-// enemy behaviours, the two bosses, weapons, power-ups, collisions, and
-// the scoring system (kills x combo, graze bonuses, wave-clear bonuses).
+// LAST LIGHT HARBOUR - sim.js
+// The whole game state and its step: spawning from the storm manifest,
+// foe behaviours, the two great wrecks, weapons, salvage, collisions, and
+// the scoring system (breaks x combo, close-shave bonuses, wave bonuses).
 // Rendering lives in render.js; this file never touches the canvas.
 
 import { ARENA_X, ARENA_W, VIEW_H, HUD_H, SHIP, WEAPONS, ENEMIES, POWERUPS, POWERUP_DROP_CHANCE, BOSSES, WAVES, SCORE } from './config.js';
@@ -89,7 +89,7 @@ export class Game {
       const def = BOSSES[w.boss];
       this.boss = {
         kind: w.boss, def, x: ARENA_X + ARENA_W / 2, y: -110, hp: def.hp, maxHp: def.hp,
-        radius: def.radius, t: 0, volleyT: 2.2, radialT: 3.4, spawnT: 5, intent: 'ENTERING THE GRID',
+        radius: def.radius, t: 0, volleyT: 2.2, radialT: 3.4, spawnT: 5, intent: 'BREAKING LOOSE',
         turretX: def.turrets === 2 ? [-52, 52] : [-72, -24, 24, 72],
       };
       this.sound.alarm();
@@ -193,7 +193,7 @@ export class Game {
     if (e.def.points >= 300) {
       this.floaters.push({ x: e.x, y: e.y + 27, text: e.def.points + ' x COMBO ' + this.combo + ' = ' + (e.def.points * this.combo).toLocaleString('en-US'), t: 0, color: '#ffd23e', math: true });
     }
-    if (e.type === 'CARRIER') this.feed('CARRIER SPLIT!', '', '#4effa6');
+    if (e.type === 'CARRIER') this.feed('MINE BROKE UP!', '', '#4effa6');
     const before = this.combo;
     this.combo = Math.min(SCORE.comboMax, this.combo + (this.stats.kills % 3 === 0 ? 1 : 0));
     if (this.combo > before) {
@@ -221,7 +221,7 @@ export class Game {
       s.shield = false;
       s.shieldT = 1.2;
       this.mstats.shieldAbsorbs++;
-      this.floaters.push({ x: s.x, y: s.y - 30, text: 'SHIELD SPENT', t: 0, color: '#6ab8ff' });
+      this.floaters.push({ x: s.x, y: s.y - 30, text: 'CHAIN SPENT', t: 0, color: '#b8c4c9' });
       this.sound.hurt();
       this.checkMedals();
       return;
@@ -365,7 +365,7 @@ export class Game {
         b.x = Math.max(ARENA_X + 130, Math.min(ARENA_R - 130, b.x));
         b.volleyT -= dt; b.radialT -= dt; b.spawnT -= dt;
         const next = Math.min(b.volleyT, b.kind === 'VOIDMOTHER' ? b.radialT : 99, b.kind === 'VOIDMOTHER' ? b.spawnT : 99);
-        b.intent = b.volleyT === next ? 'AIMED VOLLEY' : (b.radialT === next ? 'RADIAL BURST' : 'CALLING DRIFTERS');
+        b.intent = b.volleyT === next ? 'AIMED VOLLEY' : (b.radialT === next ? 'RADIAL BURST' : 'SHEDDING DEBRIS');
         b.intentT = Math.max(0, next);
         if (b.volleyT <= 0 && !s.dead) {
           b.volleyT = b.kind === 'DREADNOUGHT' ? 1.7 : 2.3;
@@ -441,7 +441,7 @@ export class Game {
           this.stats.grazes++;
           this.score += SCORE.grazePoints;
           this.scoreBy.GRAZE += SCORE.grazePoints;
-          this.floaters.push({ x: s.x + 16, y: s.y - 14, text: 'GRAZE +' + SCORE.grazePoints, t: 0, color: '#37e6ff' });
+          this.floaters.push({ x: s.x + 16, y: s.y - 14, text: 'CLOSE SHAVE +' + SCORE.grazePoints, t: 0, color: '#7fd4e8' });
           this.sound.graze();
           this.checkMedals();
         }

@@ -1,70 +1,72 @@
-// NEON VANGUARD - config.js
-// Every number the game runs on lives here: arena, ship, weapons, enemies,
-// power-ups, bosses, the 10-wave campaign manifest and the scoring table.
-// The dossier panels print these same values, so what the screenshots
+// LAST LIGHT HARBOUR - config.js
+// Every number the game runs on lives here: the harbour mouth, the skiff,
+// its weapons, the storm's cast, the salvage, the two great wrecks, the
+// 10-wave storm manifest and the scoring table. These are the v3-proven
+// numbers, unchanged - v4 changes the world, never the balance. The
+// dossier panels print these same values, so what the screenshots
 // advertise is exactly what the code does.
 
 export const VIEW_W = 1280;
 export const VIEW_H = 800;
-export const ARENA_X = 24;          // play field: left edge
-export const ARENA_W = 856;         // play field width (panel starts at 896)
+export const ARENA_X = 24;          // the harbour mouth: left edge
+export const ARENA_W = 856;         // harbour mouth width (panel starts at 896)
 export const PANEL_X = 896;
 export const PANEL_W = 360;
 export const HUD_H = 64;            // top score bar height
 
 export const SHIP = {
   radius: 15,
-  hitRadius: 6,                     // small heart: grazes are survivable
+  hitRadius: 6,                     // small heart: close shaves are survivable
   speed: 430,                       // px per second
   startLives: 3,
   respawnShieldSec: 2,
-  grazeRadius: 30,                  // enemy bullet this close (no hit) = graze
+  grazeRadius: 30,                  // storm shot this close (no hit) = a close shave
 };
 
 export const WEAPONS = {
-  PULSE:  { name: 'PULSE BLASTER', dmg: 1, rate: 7,  speed: 760, pellets: 1, spreadDeg: 0,  pierce: 0, color: '#37e6ff' },
-  SPREAD: { name: 'TRI-SCATTER',   dmg: 1, rate: 6,  speed: 720, pellets: 3, spreadDeg: 13, pierce: 0, color: '#7dff6a' },
-  LANCE:  { name: 'LANCE CANNON',  dmg: 3, rate: 3,  speed: 900, pellets: 1, spreadDeg: 0,  pierce: 9, color: '#ffb02e' },
+  PULSE:  { name: 'FLARE GUN',      dmg: 1, rate: 7,  speed: 760, pellets: 1, spreadDeg: 0,  pierce: 0, color: '#ff8a3c' },
+  SPREAD: { name: 'SEARCHLIGHT',    dmg: 1, rate: 6,  speed: 720, pellets: 3, spreadDeg: 13, pierce: 0, color: '#ffe98a' },
+  LANCE:  { name: 'HARBOUR CANNON', dmg: 3, rate: 3,  speed: 900, pellets: 1, spreadDeg: 0,  pierce: 9, color: '#ffb02e' },
 };
 export const WEAPON_ORDER = ['PULSE', 'SPREAD', 'LANCE'];
 
 export const ENEMIES = {
-  DRIFTER:   { name: 'DRIFTER',   hp: 1,  speed: 62,  radius: 17, points: 100, color: '#ff5da2', desc: 'sine drift, no gun' },
-  WEAVER:    { name: 'WEAVER',    hp: 2,  speed: 84,  radius: 17, points: 150, color: '#c86bff', desc: 'wide weave, no gun' },
-  DIVER:     { name: 'DIVER',     hp: 2,  speed: 70,  radius: 16, points: 200, color: '#ff7847', desc: 'locks on, then dives' },
-  GUNNER:    { name: 'GUNNER',    hp: 3,  speed: 48,  radius: 19, points: 300, color: '#ffd23e', desc: 'aimed shots every 1.6s' },
-  CARRIER:   { name: 'CARRIER',   hp: 4,  speed: 36,  radius: 24, points: 400, color: '#4effa6', desc: 'splits into 2 DRIFTERS' },
-  JUGGERNAUT:{ name: 'JUGGERNAUT',hp: 10, speed: 26,  radius: 27, points: 800, color: '#ff4757', desc: 'armoured, twin aimed shots' },
+  DRIFTER:   { name: 'DRIFT RAFT',    hp: 1,  speed: 62,  radius: 17, points: 100, color: '#e0a458', desc: 'bobbing debris, no gun' },
+  WEAVER:    { name: 'STORM PETREL',  hp: 2,  speed: 84,  radius: 17, points: 150, color: '#cfd8dc', desc: 'weaves wide on the wind' },
+  DIVER:     { name: 'SMUGGLER SKIFF', hp: 2, speed: 70,  radius: 16, points: 200, color: '#ff6b4a', desc: 'locks on, then charges' },
+  GUNNER:    { name: 'ROGUE DINGHY',  hp: 3,  speed: 48,  radius: 19, points: 300, color: '#ffd23e', desc: 'aimed flare shots every 1.6s' },
+  CARRIER:   { name: 'DRIFTING MINE', hp: 4,  speed: 36,  radius: 24, points: 400, color: '#9fb4bd', desc: 'splits into 2 DRIFT RAFTS' },
+  JUGGERNAUT:{ name: 'WATERSPOUT',    hp: 10, speed: 26,  radius: 27, points: 800, color: '#8fd0ff', desc: 'armoured spout, twin gusts' },
 };
 export const ENEMY_ORDER = ['DRIFTER', 'WEAVER', 'DIVER', 'GUNNER', 'CARRIER', 'JUGGERNAUT'];
 
 export const POWERUPS = {
-  SPREAD: { name: 'TRI-SCATTER', glyph: 'S', color: '#7dff6a', seconds: 20, weight: 30, desc: '3-way gun, 20s' },
-  LANCE:  { name: 'LANCE',       glyph: 'L', color: '#ffb02e', seconds: 20, weight: 22, desc: 'piercing dmg 3, 20s' },
-  RAPID:  { name: 'RAPID',       glyph: 'R', color: '#37e6ff', seconds: 12, weight: 24, desc: 'fire rate x1.8, 12s' },
-  SHIELD: { name: 'SHIELD',      glyph: 'O', color: '#6ab8ff', seconds: 0,  weight: 18, desc: 'absorbs one hit' },
-  EXTRA:  { name: '1UP',         glyph: '+', color: '#ff5da2', seconds: 0,  weight: 6,  desc: 'one extra life' },
+  SPREAD: { name: 'SPARE LENS', glyph: 'L', color: '#ffe98a', seconds: 20, weight: 30, desc: '3-beam searchlight, 20s' },
+  LANCE:  { name: 'DRY POWDER', glyph: 'P', color: '#ff8a5c', seconds: 20, weight: 22, desc: 'harbour cannon, 20s' },
+  RAPID:  { name: 'LAMP OIL',   glyph: 'O', color: '#ffc93e', seconds: 12, weight: 24, desc: 'fire rate x1.8, 12s' },
+  SHIELD: { name: 'TOW CHAIN',  glyph: 'C', color: '#b8c4c9', seconds: 0,  weight: 18, desc: 'absorbs one hit' },
+  EXTRA:  { name: 'FOG BELL',   glyph: 'B', color: '#c97b4a', seconds: 0,  weight: 6,  desc: 'one extra skiff' },
 };
 export const POWERUP_DROP_CHANCE = 0.18;
 
 export const BOSSES = {
-  DREADNOUGHT: { name: 'DREADNOUGHT', hp: 220, radius: 74, points: 5000, color: '#ff4757', turrets: 2, desc: 'twin turrets, aimed volleys' },
-  VOIDMOTHER:  { name: 'VOID MOTHER', hp: 420, radius: 88, points: 10000, color: '#c86bff', turrets: 4, desc: 'radial bursts, spawns DRIFTERS' },
+  DREADNOUGHT: { name: 'THE RUNAWAY BARGE',  hp: 220, radius: 74, points: 5000,  color: '#d97b36', turrets: 2, desc: 'twin deck guns, aimed volleys' },
+  VOIDMOTHER:  { name: 'THE DROWNED ADMIRAL', hp: 420, radius: 88, points: 10000, color: '#86c5da', turrets: 4, desc: 'radial bursts, sheds DRIFT RAFTS' },
 };
 
-// The campaign: 10 waves. Each wave lists spawn groups [type, count, delaySec].
-// Waves 5 and 10 are boss waves. Wave-clear bonus = 250 x wave number.
+// The storm: 10 waves. Each wave lists spawn groups [type, count, delaySec].
+// Waves 5 and 10 are the great wrecks. Wave-clear bonus = 250 x wave number.
 export const WAVES = [
-  { n: 1,  name: 'FIRST CONTACT',  groups: [['DRIFTER', 6, 0], ['DRIFTER', 6, 5]] },
-  { n: 2,  name: 'CROSSING LINES', groups: [['DRIFTER', 8, 0], ['WEAVER', 4, 4]] },
-  { n: 3,  name: 'THE WEAVE',      groups: [['WEAVER', 6, 0], ['DRIFTER', 6, 3], ['GUNNER', 2, 7]] },
-  { n: 4,  name: 'DIVE BOMBERS',   groups: [['DIVER', 5, 0], ['WEAVER', 5, 4], ['GUNNER', 3, 8]] },
-  { n: 5,  name: 'DREADNOUGHT',    boss: 'DREADNOUGHT', groups: [['DRIFTER', 4, 6], ['GUNNER', 2, 14]] },
-  { n: 6,  name: 'SPLIT DECISION', groups: [['CARRIER', 3, 0], ['WEAVER', 6, 4], ['DIVER', 4, 9]] },
-  { n: 7,  name: 'IRON RAIN',      groups: [['JUGGERNAUT', 2, 0], ['GUNNER', 4, 3], ['DRIFTER', 8, 8]] },
-  { n: 8,  name: 'THE GAUNTLET',   groups: [['DIVER', 6, 0], ['CARRIER', 3, 5], ['GUNNER', 4, 10], ['WEAVER', 6, 14]] },
-  { n: 9,  name: 'LAST LANTERN',   groups: [['JUGGERNAUT', 3, 0], ['DIVER', 6, 5], ['CARRIER', 3, 11], ['GUNNER', 4, 16]] },
-  { n: 10, name: 'VOID MOTHER',    boss: 'VOIDMOTHER', groups: [['WEAVER', 5, 8], ['GUNNER', 3, 18], ['DIVER', 4, 28]] },
+  { n: 1,  name: 'FIRST SQUALL',     groups: [['DRIFTER', 6, 0], ['DRIFTER', 6, 5]] },
+  { n: 2,  name: 'CROSSING SWELLS',  groups: [['DRIFTER', 8, 0], ['WEAVER', 4, 4]] },
+  { n: 3,  name: 'THE PETRELS',      groups: [['WEAVER', 6, 0], ['DRIFTER', 6, 3], ['GUNNER', 2, 7]] },
+  { n: 4,  name: 'SKIFF RUNNERS',    groups: [['DIVER', 5, 0], ['WEAVER', 5, 4], ['GUNNER', 3, 8]] },
+  { n: 5,  name: 'THE RUNAWAY BARGE', boss: 'DREADNOUGHT', groups: [['DRIFTER', 4, 6], ['GUNNER', 2, 14]] },
+  { n: 6,  name: 'BREAK-UP',         groups: [['CARRIER', 3, 0], ['WEAVER', 6, 4], ['DIVER', 4, 9]] },
+  { n: 7,  name: 'IRON RAIN',        groups: [['JUGGERNAUT', 2, 0], ['GUNNER', 4, 3], ['DRIFTER', 8, 8]] },
+  { n: 8,  name: 'THE NARROWS',      groups: [['DIVER', 6, 0], ['CARRIER', 3, 5], ['GUNNER', 4, 10], ['WEAVER', 6, 14]] },
+  { n: 9,  name: 'LAST LAMP',        groups: [['JUGGERNAUT', 3, 0], ['DIVER', 6, 5], ['CARRIER', 3, 11], ['GUNNER', 4, 16]] },
+  { n: 10, name: 'THE DROWNED ADMIRAL', boss: 'VOIDMOTHER', groups: [['WEAVER', 5, 8], ['GUNNER', 3, 18], ['DIVER', 4, 28]] },
 ];
 
 export const SCORE = {

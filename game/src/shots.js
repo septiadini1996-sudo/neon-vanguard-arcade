@@ -1,11 +1,12 @@
-// NEON VANGUARD - shots.js
+// LAST LIGHT HARBOUR - shots.js
 // Deterministic screenshot states. The page reads ?shot=<name>&seed=<n>
 // and builds one frozen, real game state with the simulation itself - the
 // same entities, the same HUD, the same panels a player would see - then
-// renders it once. These are the maker's screenshots: cover, menu, boss,
-// game over. Nothing here is drawn that the game cannot draw in play.
-// v2 seeds the run bookkeeping (score ledger, kill tables, medals) so the
-// dossier frames show the same evidence a real run would produce.
+// renders it once. These are the maker's screenshots: cover, catalogue,
+// storm, game over. Nothing here is drawn that the game cannot draw in
+// play. The states seed the run bookkeeping (harbour ledger, break
+// tables, medals) so the dossier frames show the same evidence a real
+// night on the water would produce.
 
 import { Game } from './sim.js';
 import { makeRandom } from './random.js';
@@ -37,10 +38,10 @@ function debris(g, cx, cy, colors, n = 14) {
 function bulletFan(g, n, spread, speed, yBase, centerX) {
   for (let i = 0; i < n; i++) {
     const x = centerX - 110 + 220 * (i / Math.max(1, n - 1));
-    g.pBullets.push({ x, y: yBase - (i % 3) * 46, vx: 0, vy: -speed, dmg: 1, pierce: 0, color: '#7dff6a', r: 3.5 });
+    g.pBullets.push({ x, y: yBase - (i % 3) * 46, vx: 0, vy: -speed, dmg: 1, pierce: 0, color: '#ffe98a', r: 3.5 });
     if (spread) {
-      g.pBullets.push({ x, y: yBase - (i % 3) * 46, vx: -160, vy: -speed * 0.96, dmg: 1, pierce: 0, color: '#7dff6a', r: 3.5 });
-      g.pBullets.push({ x, y: yBase - (i % 3) * 46, vx: 160, vy: -speed * 0.96, dmg: 1, pierce: 0, color: '#7dff6a', r: 3.5 });
+      g.pBullets.push({ x, y: yBase - (i % 3) * 46, vx: -160, vy: -speed * 0.96, dmg: 1, pierce: 0, color: '#ffe98a', r: 3.5 });
+      g.pBullets.push({ x, y: yBase - (i % 3) * 46, vx: 160, vy: -speed * 0.96, dmg: 1, pierce: 0, color: '#ffe98a', r: 3.5 });
     }
   }
 }
@@ -70,10 +71,10 @@ export function buildShot(name, seed, sound) {
   }
 
   if (name === 'boss') {
-    // Slot 3 (v3): the v2.1 cover scene, kept whole - wave 3, mid-fight:
-    // the ship runs the TRI-SCATTER under a weave of
-    // hostiles, a GUNNER about to fire (telegraph + danger pill live),
-    // one wreck still bursting, a power-up falling, HUD live.
+    // Slot 3: the v3 mid-fight scene, kept whole and rethemed - wave 3,
+    // the skiff runs the SEARCHLIGHT under a weave of petrels and rafts,
+    // a ROGUE DINGHY about to fire (telegraph + danger pill live),
+    // one wreck still bursting, a salvage crate falling, HUD live.
     g.mode = 'play';
     g.waveIdx = 2;
     g.score = 12750; g.lives = 2; g.credits = 3;
@@ -99,16 +100,16 @@ export function buildShot(name, seed, sound) {
     g.eBullets.push({ x: 168, y: 548, vx: -25, vy: 230, r: 4, grazed: false });
     // one wreck still bursting in the middle of the formation, and the
     // graze sparks still flying off the ship's wing
-    g.burst(388, 272, '#c86bff', 18, 240);
+    g.burst(388, 272, '#cfd8dc', 18, 240);
     g.burst(388, 272, '#ffffff', 8, 180);
     g.burst(396, 264, '#ffd23e', 8, 200);
-    debris(g, 388, 272, ['#c86bff', '#ffd23e', '#ffffff', '#ff5da2']);
-    g.burst(452, 632, '#37e6ff', 7, 130);
+    debris(g, 388, 272, ['#cfd8dc', '#ffd23e', '#ffffff', '#e0a458']);
+    g.burst(452, 632, '#7fd4e8', 7, 130);
     g.burst(446, 640, '#ffffff', 5, 100);
     g.powerups.push({ kind: 'LANCE', def: POWERUPS.LANCE, x: 742, y: 452, vy: 95, t: 0 });
     g.floaters.push({ x: 420, y: 250, text: '+600', t: 0.2, color: '#ffd23e' });
     g.floaters.push({ x: 388, y: 308, text: '150 x COMBO 4 = 600', t: 0.2, color: '#ffd23e', math: true });
-    g.floaters.push({ x: 520, y: 578, text: 'GRAZE +25', t: 0.1, color: '#37e6ff' });
+    g.floaters.push({ x: 520, y: 578, text: 'CLOSE SHAVE +25', t: 0.1, color: '#7fd4e8' });
     g.floaters.push({ x: 388, y: 232, text: 'x4', t: 0.2, color: '#f5c542', badge: true });
     g.floaters.push({ x: ARENA_X + 400, y: 596, text: 'x4', t: 0.2, color: '#f5c542', badge: true });
     g.spawnQueue = [];
@@ -124,12 +125,12 @@ export function buildShot(name, seed, sound) {
   }
 
   if (name === 'cover') {
-    // THE COVER (v3): wave 5, the DREADNOUGHT fight at full drama - the
-    // boss low and huge in the frame at 44% hull with its radial burst
-    // already in the air, a JUGGERNAUT escort dying off its wingtip with
+    // THE COVER: wave 5, the RUNAWAY BARGE fight at full drama - the
+    // barge low and huge in the frame at 44% hull with its radial burst
+    // already in the air, a WATERSPOUT escort dying off its stern with
     // the kill's arithmetic printed in the scene, twelve escorts crowding
-    // the board, and the ship below mid-dodge, graze sparks flying off
-    // both wingtips as it threads the turret volleys.
+    // the water, and the little skiff below mid-dodge, close-shave sparks
+    // flying off both gunwales as it threads the deck-gun volleys.
     g.mode = 'play';
     g.startWave(4);
     g.spawnQueue = [];
@@ -168,19 +169,19 @@ export function buildShot(name, seed, sound) {
     // JUGGERNAUT bursting off the boss's right wingtip, math in scene
     g.burst(b.x - 66, 388, '#ffffff', 7, 130);
     g.burst(b.x + 30, 394, '#ffd23e', 5, 110);
-    g.burst(672, 352, '#ff4757', 20, 250);
+    g.burst(672, 352, '#8fd0ff', 20, 250);
     g.burst(672, 352, '#ffffff', 9, 190);
     g.burst(672, 352, '#ffd23e', 9, 210);
-    debris(g, 672, 352, ['#ff4757', '#ffd23e', '#ffffff', '#ff5da2']);
-    // graze sparks off both wingtips as the ship threads the gap
-    g.burst(348, 640, '#37e6ff', 7, 130);
+    debris(g, 672, 352, ['#8fd0ff', '#ffd23e', '#ffffff', '#86c5da']);
+    // close-shave sparks off both gunwales as the skiff threads the gap
+    g.burst(348, 640, '#7fd4e8', 7, 130);
     g.burst(406, 628, '#ffffff', 5, 100);
     g.powerups.push({ kind: 'RAPID', def: POWERUPS.RAPID, x: 205, y: 622, vy: 95, t: 0 });
     g.floaters.push({ x: 672, y: 318, text: '+3,200', t: 0.2, color: '#ffd23e' });
     g.floaters.push({ x: 672, y: 345, text: '800 x COMBO 4 = 3,200', t: 0.2, color: '#ffd23e', math: true });
     g.floaters.push({ x: 672, y: 282, text: 'x4', t: 0.2, color: '#f5c542', badge: true });
     g.floaters.push({ x: b.x - 66, y: 356, text: '+10', t: 0.15, color: '#ffd23e' });
-    g.floaters.push({ x: 440, y: 606, text: 'GRAZE +25', t: 0.1, color: '#37e6ff' });
+    g.floaters.push({ x: 492, y: 618, text: 'CLOSE SHAVE +25', t: 0.1, color: '#7fd4e8' });
     g.floaters.push({ x: ARENA_X + 352, y: 606, text: 'x4', t: 0.2, color: '#f5c542', badge: true });
     seedRun(g, {
       killsByWeapon: { PULSE: 28, SPREAD: 15, LANCE: 14 },
@@ -202,7 +203,7 @@ export function buildShot(name, seed, sound) {
   g.score = 51840; g.lives = -1; g.credits = 3;
   g.stats = { shots: 1964, hits: 1422, kills: 96, grazes: 21, wavesCleared: 6 };
   g.bestCombo = 8; g.combo = 1;
-  g.deathCause = 'SHOT DOWN BY JUGGERNAUT FIRE';
+  g.deathCause = 'SHOT DOWN BY WATERSPOUT FIRE';
   g.deathMargin = 3;
   g.ship.dead = true;
   placeEnemy(g, 'JUGGERNAUT', 300, 240); placeEnemy(g, 'GUNNER', 620, 200); placeEnemy(g, 'DRIFTER', 500, 330);
@@ -215,10 +216,10 @@ export function buildShot(name, seed, sound) {
     eBullets: [{ x: 470, y: 560 }, { x: 430, y: 520 }, { x: 520, y: 600 }, { x: 380, y: 580 }],
   };
   g.deaths = [
-    { wave: 2, cause: 'RAMMED BY A WEAVER' },
-    { wave: 4, cause: 'SHOT DOWN BY GUNNER FIRE' },
-    { wave: 5, cause: 'SHOT DOWN BY DREADNOUGHT' },
-    { wave: 7, cause: 'SHOT DOWN BY JUGGERNAUT FIRE' },
+    { wave: 2, cause: 'RAMMED BY A STORM PETREL' },
+    { wave: 4, cause: 'SHOT DOWN BY ROGUE DINGHY FIRE' },
+    { wave: 5, cause: 'CRUSHED BY THE RUNAWAY BARGE' },
+    { wave: 7, cause: 'SHOT DOWN BY WATERSPOUT FIRE' },
   ];
   g.waveScores = [
     { wave: 1, pts: 3200 }, { wave: 2, pts: 5400 }, { wave: 3, pts: 7100 }, { wave: 4, pts: 8600 },

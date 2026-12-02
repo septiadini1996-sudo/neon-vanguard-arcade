@@ -1,17 +1,18 @@
-// NEON VANGUARD - render.js
+// LAST LIGHT HARBOUR - render.js
 // All drawing. One cabinet system on every screen, borrowed from the
-// workbench-arcade school: cream cards with ink borders on a dark
-// vignetted backdrop, the arena as a physical board with a soft shadow,
-// one chunky display face for headlines (always ink-outlined), black data
-// on cream, and a fixed colour language - teal for combo and system
-// bonuses, yellow for scoring events, red for danger only, gold for
-// bests and grades, cyan for special callouts. Every sprite stands on a
-// soft elliptical shadow, attacks are telegraphed with dotted lines, and
-// the score's own arithmetic is printed live, the moment it happens.
+// harbour-office school: cream ledger cards with ink borders on a dark
+// vignetted backdrop, the harbour mouth as a physical board of wet teal
+// water with a soft shadow, one chunky display face for headlines
+// (always ink-outlined), black data on cream, and a fixed colour
+// language - teal for combo and system bonuses, yellow for scoring
+// events, red for danger only, gold for bests and grades, amber for the
+// lamps. Every sprite stands on a soft elliptical shadow, attacks are
+// telegraphed with dotted lines, and the score's own arithmetic is
+// printed live, the moment it happens.
 
 import { VIEW_W, VIEW_H, ARENA_X, ARENA_W, PANEL_X, PANEL_W, HUD_H, SHIP, WEAPONS, WEAPON_ORDER, ENEMIES, ENEMY_ORDER, POWERUPS, BOSSES, WAVES, TOTAL_WAVES, TOTAL_ENEMIES, SCORE } from './config.js';
 import { MEDALS, MEDAL_TIERS, gradeFor, GRADE_COLORS, medalSummary } from './medals.js';
-import { drawShip, drawEnemy, drawBoss, drawPowerup } from './sprites.js';
+import { drawSkiff, drawEnemy, drawBoss, drawPowerup } from './sprites.js';
 import { makeRandom } from './random.js';
 
 const F = '"Noto Sans Display","Arial Black","Arial",sans-serif';
@@ -28,44 +29,46 @@ const RED = '#d92323';
 const RED_DARK = '#b31b1b';
 const GREEN_DARK = '#157347';
 const GREEN = '#2ee66b';
-const CYAN = '#37e6ff';
+const CYAN = '#7fd4e8';
 const ARENA_R = ARENA_X + ARENA_W;
 // In-play actors are drawn larger than their collision radii (draw-only:
 // the sim never sees these), so a live fight fills the board the way a
-// crowded table does. Catalogue and record frames keep scale 1.
+// crowded harbour mouth does. Catalogue and record frames keep scale 1.
 const SHIP_SCALE = 1.75;
 const ENEMY_SCALE = 1.75;
 const BOSS_SCALE = 1.45;
-const WEAPON_INK = { PULSE: '#0e7c99', SPREAD: '#3f9e2f', LANCE: '#c77f0a' };
+const WEAPON_INK = { PULSE: '#c2571d', SPREAD: '#96700a', LANCE: '#b35c09' };
 const SOURCE_STYLE = [
-  ['PULSE', 'PULSE BLASTER', '#0e7c99'], ['SPREAD', 'TRI-SCATTER', '#3f9e2f'], ['LANCE', 'LANCE CANNON', '#c77f0a'],
-  ['BOSS', 'BOSS HULL & KILLS', '#b31b1b'], ['GRAZE', 'GRAZE BONUSES', '#12b5a5'], ['WAVE', 'WAVE BONUSES', '#7a5fd0'], ['PICKUP', 'PICKUPS', '#d1608a'],
+  ['PULSE', 'FLARE GUN', '#c2571d'], ['SPREAD', 'SEARCHLIGHT', '#96700a'], ['LANCE', 'HARBOUR CANNON', '#b35c09'],
+  ['BOSS', 'THE GREAT WRECKS', '#b31b1b'], ['GRAZE', 'CLOSE SHAVES', '#0d8a7d'], ['WAVE', 'WAVE BONUSES', '#7a5fd0'], ['PICKUP', 'SALVAGE', '#c97b4a'],
 ];
 const BEAT_IT = {
-  DRIFTER: 'NO GUN - FARM IT FOR COMBO',
-  WEAVER: 'WEAVES WIDE - HOLD CENTRE, LET IT COME',
-  DIVER: 'LOCKS ON, THEN DIVES - SIDESTEP AS IT TIPS',
-  GUNNER: 'FIRES EVERY 1.6 S - KILL IT BETWEEN SHOTS',
-  CARRIER: 'SPLITS IN TWO - SAVE SPREAD FOR THE TWINS',
-  JUGGERNAUT: 'TWIN AIMED SHOTS - LANCE IT, KEEP MOVING',
+  DRIFTER: 'NO GUN - BREAK IT FOR COMBO',
+  WEAVER: 'RIDES THE WIND WIDE - HOLD CENTRE, LET IT COME',
+  DIVER: 'LOCKS ON, THEN CHARGES - SIDESTEP AS IT LEANS',
+  GUNNER: 'FIRES EVERY 1.6 S - SINK IT BETWEEN SHOTS',
+  CARRIER: 'SPLITS INTO RAFTS - SAVE THE SEARCHLIGHT',
+  JUGGERNAUT: 'TWIN AIMED GUSTS - CANNON IT, KEEP MOVING',
 };
 const WEAPON_TIP = {
-  PULSE: 'NEVER EXPIRES - ALWAYS READY',
-  SPREAD: 'POINT-BLANK SHREDS CROWDS',
-  LANCE: 'PIERCE A WHOLE COLUMN AT ONCE',
+  PULSE: 'ALWAYS LOADED - NEVER DAMP',
+  SPREAD: 'THREE BEAMS SHRED A CROWD',
+  LANCE: 'PIERCES A WHOLE COLUMN AT ONCE',
 };
 
-const starRng = makeRandom(7);
-const STARS = Array.from({ length: 130 }, () => ({ x: starRng.range(ARENA_X, ARENA_R), y: starRng.range(0, VIEW_H), z: starRng.pick([0.3, 0.6, 1]), r: starRng.range(0.7, 1.9) }));
-// Fixed nebula wash for the board face: soft colour clouds baked at
-// module load, so the slate reads as a physical table, not empty space.
-const nebRng = makeRandom(11);
-const NEBULA = Array.from({ length: 7 }, () => ({
-  x: nebRng.range(ARENA_X + 60, ARENA_R - 60), y: nebRng.range(110, VIEW_H - 90),
-  r: nebRng.range(120, 250),
-  c: nebRng.pick(['124,72,220', '28,140,190', '200,50,140', '40,90,200']),
-  a: nebRng.range(0.05, 0.1),
+const rainRng = makeRandom(7);
+const RAIN = Array.from({ length: 150 }, () => ({ x: rainRng.range(ARENA_X - 20, ARENA_R + 20), y: rainRng.range(0, VIEW_H), z: rainRng.pick([0.3, 0.6, 1]), len: rainRng.range(11, 22) }));
+// Fixed lamp pools for the board face: warm amber light resting on wet
+// water, baked at module load, so the sea reads as a lit harbour mouth
+// at night, not empty water.
+const lampRng = makeRandom(11);
+const LAMP_POOLS = Array.from({ length: 7 }, () => ({
+  x: lampRng.range(ARENA_X + 60, ARENA_R - 60), y: lampRng.range(110, VIEW_H - 90),
+  r: lampRng.range(120, 250),
+  a: lampRng.range(0.05, 0.1),
 }));
+const foamRng = makeRandom(23);
+const FOAM = Array.from({ length: 90 }, () => ({ x: foamRng.range(ARENA_X + 8, ARENA_R - 8), y: foamRng.range(84, VIEW_H - 30), r: foamRng.range(1, 3.2) }));
 
 function rr(ctx, x, y, w, h, r) {
   ctx.beginPath();
@@ -126,8 +129,8 @@ function backdrop(ctx, warm = '22,17,12') {
 }
 
 export function drawGame(ctx, g, hiScore, history = []) {
-  if (g.mode === 'menu') { backdrop(ctx); drawArsenal(ctx, g, hiScore); return; }
-  if (g.mode === 'over' || g.mode === 'win') { backdrop(ctx, '26,11,14'); drawEndScreen(ctx, g, hiScore, history); return; }
+  if (g.mode === 'menu') { backdrop(ctx); drawCatalogue(ctx, g, hiScore); return; }
+  if (g.mode === 'over' || g.mode === 'win') { backdrop(ctx, '24,14,10'); drawEndScreen(ctx, g, hiScore, history); return; }
   backdrop(ctx);
   ctx.save();
   if (g.shake > 0) ctx.translate((Math.random() - 0.5) * g.shake, (Math.random() - 0.5) * g.shake);
@@ -144,66 +147,51 @@ export function drawGame(ctx, g, hiScore, history = []) {
 
 // ---------------------------------------------------------------- board
 function drawBoard(ctx, g) {
-  // the arena as a physical board: soft shadow, slate face, cream rim
+  // the harbour mouth as a physical board: soft shadow, wet teal face,
+  // cream rim - a chart table of storm water under lamplight
   ctx.save();
   ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 22; ctx.shadowOffsetY = 10;
-  ctx.fillStyle = '#101a38';
+  ctx.fillStyle = '#0a2027';
   rr(ctx, ARENA_X - 6, 62, ARENA_W + 12, VIEW_H - 68, 14); ctx.fill();
   ctx.restore();
   const grad = ctx.createLinearGradient(0, 62, 0, VIEW_H);
-  grad.addColorStop(0, '#1a2650'); grad.addColorStop(0.6, '#131f42'); grad.addColorStop(1, '#0d1734');
+  grad.addColorStop(0, '#14424e'); grad.addColorStop(0.6, '#0f3540'); grad.addColorStop(1, '#0a2a33');
   ctx.fillStyle = grad;
   rr(ctx, ARENA_X - 6, 62, ARENA_W + 12, VIEW_H - 68, 14); ctx.fill();
   ctx.save();
   rr(ctx, ARENA_X - 6, 62, ARENA_W + 12, VIEW_H - 68, 14); ctx.clip();
-  // nebula wash: soft colour clouds under everything else
-  for (const n of NEBULA) {
+  // lamp pools: warm light resting on the wet water under everything
+  for (const n of LAMP_POOLS) {
     const ng = ctx.createRadialGradient(n.x, n.y, 0, n.x, n.y, n.r);
-    ng.addColorStop(0, 'rgba(' + n.c + ',' + n.a + ')');
-    ng.addColorStop(1, 'rgba(' + n.c + ',0)');
+    ng.addColorStop(0, 'rgba(255,176,46,' + n.a + ')');
+    ng.addColorStop(1, 'rgba(255,176,46,0)');
     ctx.fillStyle = ng;
     ctx.fillRect(n.x - n.r, n.y - n.r, n.r * 2, n.r * 2);
   }
-  for (const s of STARS) {
-    const y = 62 + ((s.y + g.time * 26 * s.z) % (VIEW_H - 62));
-    ctx.fillStyle = 'rgba(180,210,255,' + (0.25 + s.z * 0.5) + ')';
-    ctx.fillRect(s.x, y, s.r, s.r * 2.2);
+  // the rain: slanted streaks driving down the board, faster near the eye
+  ctx.strokeStyle = 'rgba(190,225,235,0.33)'; ctx.lineWidth = 1.4; ctx.lineCap = 'round';
+  ctx.beginPath();
+  for (const d of RAIN) {
+    const y = 62 + ((d.y + g.time * 620 * d.z) % (VIEW_H - 62));
+    ctx.moveTo(d.x + 6, y);
+    ctx.lineTo(d.x, y + d.len);
   }
-  // plate seams: the board is six-by-five slate plates, alternating
-  // plates a breath lighter, seams inked, rivets at the crossings
-  const pw = ARENA_W / 6, ph = (VIEW_H - 62) / 5;
-  for (let i = 0; i < 6; i++) {
-    for (let j = 0; j < 5; j++) {
-      if ((i + j) % 2 === 0) continue;
-      ctx.fillStyle = 'rgba(255,255,255,0.022)';
-      ctx.fillRect(ARENA_X + i * pw, 62 + j * ph, pw, ph);
-    }
-  }
-  ctx.strokeStyle = 'rgba(6,10,24,0.4)'; ctx.lineWidth = 2;
-  for (let i = 1; i < 6; i++) {
-    const x = ARENA_X + pw * i;
-    ctx.beginPath(); ctx.moveTo(x, 62); ctx.lineTo(x, VIEW_H); ctx.stroke();
-  }
-  for (let i = 1; i < 5; i++) {
-    const y = 62 + ph * i;
+  ctx.stroke();
+  // swell bands: long soft rollers crossing the mouth, foam on the crests
+  for (let j = 0; j < 5; j++) {
+    const y = 140 + j * 138;
+    ctx.strokeStyle = 'rgba(6,22,28,0.4)'; ctx.lineWidth = 9;
     ctx.beginPath(); ctx.moveTo(ARENA_X, y); ctx.lineTo(ARENA_R, y); ctx.stroke();
+    ctx.strokeStyle = 'rgba(190,230,240,0.08)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(ARENA_X, y - 6); ctx.lineTo(ARENA_R, y - 6); ctx.stroke();
   }
-  ctx.strokeStyle = 'rgba(55,230,255,0.08)'; ctx.lineWidth = 1;
-  for (let i = 1; i < 6; i++) {
-    const x = ARENA_X + pw * i + 1.5;
-    ctx.beginPath(); ctx.moveTo(x, 62); ctx.lineTo(x, VIEW_H); ctx.stroke();
+  ctx.fillStyle = 'rgba(230,245,250,0.10)';
+  for (const f of FOAM) {
+    ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2); ctx.fill();
   }
-  for (let i = 1; i < 5; i++) {
-    const y = 62 + ph * i + 1.5;
-    ctx.beginPath(); ctx.moveTo(ARENA_X, y); ctx.lineTo(ARENA_R, y); ctx.stroke();
-  }
-  ctx.fillStyle = 'rgba(190,220,255,0.2)';
-  for (let i = 1; i < 6; i++) {
-    for (let j = 1; j < 5; j++) {
-      ctx.beginPath(); ctx.arc(ARENA_X + pw * i, 62 + ph * j, 2, 0, Math.PI * 2); ctx.fill();
-    }
-  }
-  ctx.fillStyle = 'rgba(217,35,35,0.2)';
+  // the quay edge along the bottom: the lamp-lit harbour wall the
+  // keeper defends, drawn as one amber line
+  ctx.fillStyle = 'rgba(255,176,46,0.32)';
   ctx.fillRect(ARENA_X, VIEW_H - 34, ARENA_W, 3);
   ctx.restore();
   ctx.strokeStyle = CREAM; ctx.lineWidth = 4;
@@ -213,7 +201,7 @@ function drawBoard(ctx, g) {
 }
 
 function shadowOf(ctx, x, y, r) {
-  ctx.fillStyle = 'rgba(2,5,14,0.42)';
+  ctx.fillStyle = 'rgba(2,10,12,0.42)';
   ctx.beginPath(); ctx.ellipse(x, y + r * 0.92, r * 0.98, r * 0.32, 0, 0, Math.PI * 2); ctx.fill();
 }
 
@@ -248,8 +236,8 @@ function drawEntities(ctx, g) {
   if (g.boss) drawBoss(ctx, g.boss, g.time, BOSS_SCALE);
   for (const b of g.eBullets) {
     ctx.save();
-    ctx.shadowColor = '#ff2e88'; ctx.shadowBlur = 12;
-    ctx.fillStyle = '#ff5da2';
+    ctx.shadowColor = '#ff5a2e'; ctx.shadowBlur = 12;
+    ctx.fillStyle = '#ff7847';
     ctx.beginPath(); ctx.arc(b.x, b.y, b.r * 1.5, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#fff';
     ctx.beginPath(); ctx.arc(b.x, b.y, 2.2, 0, Math.PI * 2); ctx.fill();
@@ -265,13 +253,14 @@ function drawEntities(ctx, g) {
   }
   const s = g.ship;
   if (!s.dead) {
+    // the skiff's wake: white water churning behind the stern
     const base = SHIP.radius * SHIP_SCALE * 0.82;
     const flick = 15 + Math.sin(g.time * 40) * 6;
-    ctx.fillStyle = 'rgba(255,176,46,0.85)';
+    ctx.fillStyle = 'rgba(225,242,246,0.8)';
     ctx.beginPath();
     ctx.moveTo(s.x - 9, s.y + base); ctx.lineTo(s.x, s.y + base + flick); ctx.lineTo(s.x + 9, s.y + base);
     ctx.closePath(); ctx.fill();
-    if (s.shieldT <= 0 || Math.floor(g.time * 10) % 2 === 0) drawShip(ctx, s.x, s.y, SHIP.radius, s.shield, s.tilt, SHIP_SCALE);
+    if (s.shieldT <= 0 || Math.floor(g.time * 10) % 2 === 0) drawSkiff(ctx, s.x, s.y, SHIP.radius, s.shield, s.tilt, SHIP_SCALE);
   }
   for (const p of g.parts) {
     ctx.globalAlpha = 1 - p.t / p.life;
@@ -310,7 +299,7 @@ function drawHud(ctx, g, hiScore) {
   card(ctx, ARENA_X, 10, 196, 54);
   txt(ctx, 'LIVES', ARENA_X + 14, 45, 16, INK, 900);
   for (let i = 0; i < Math.max(0, Math.min(6, g.lives)); i++) {
-    drawShip(ctx, ARENA_X + 78 + i * 19, 38, 8, false, 0);
+    drawSkiff(ctx, ARENA_X + 78 + i * 19, 38, 8, false, 0);
   }
   if (g.lives > 6) txt(ctx, '+' + (g.lives - 6), ARENA_X + 78 + 6 * 19 + 2, 45, 14, INK, 900);
   // SCORE card, centre
@@ -342,7 +331,7 @@ function drawHud(ctx, g, hiScore) {
   card(ctx, ARENA_X + 140, VIEW_H - 46, 252, 32, CREAM, 8);
   txt(ctx, WEAPONS[g.weapon].name, ARENA_X + 152, VIEW_H - 25, 14, WEAPON_INK[g.weapon], 900);
   if (g.weaponT > 0) txt(ctx, Math.ceil(g.weaponT) + 's', ARENA_X + 380, VIEW_H - 25, 14, INK, 900, 'right');
-  if (g.rapidT > 0) txt(ctx, 'RAPID ' + Math.ceil(g.rapidT) + 's', ARENA_X + 404, VIEW_H - 25, 14, TEAL, 900);
+  if (g.rapidT > 0) txt(ctx, 'LAMP OIL ' + Math.ceil(g.rapidT) + 's', ARENA_X + 404, VIEW_H - 25, 14, TEAL, 900);
 }
 
 function drawFeed(ctx, g) {
@@ -373,9 +362,9 @@ function nearestThreat(g) {
   for (const e of g.enemies) {
     const d = Math.hypot(e.x - s.x, e.y - s.y);
     if ((e.type === 'GUNNER' || e.type === 'JUGGERNAUT') && e.y < s.y - 40) consider(e.def.name, 'FIRES', e.fireT);
-    if (e.type === 'DIVER' && e.state === 'dive') consider('DIVER', 'DIVING', 0.1);
-    else if (e.type === 'DIVER' && e.state === 'fight' && Math.abs(e.x - s.x) < 30 && e.y < s.y - 120) consider('DIVER', 'LOCKS ON', 0.6);
-    if (d < 300) consider(e.def.name, 'RAMS YOU', d / (e.def.speed + 130));
+    if (e.type === 'DIVER' && e.state === 'dive') consider('SMUGGLER SKIFF', 'CHARGING', 0.1);
+    else if (e.type === 'DIVER' && e.state === 'fight' && Math.abs(e.x - s.x) < 30 && e.y < s.y - 120) consider('SMUGGLER SKIFF', 'LOCKS ON', 0.6);
+    if (d < 300) consider(e.def.name, 'RUNS YOU DOWN', d / (e.def.speed + 130));
   }
   return best && best.eta <= 2.5 ? best : null;
 }
@@ -411,8 +400,8 @@ function drawPanelColumn(ctx, g) {
   // MISSION
   card(ctx, x, 76, w, 102);
   cardTitle(ctx, x, 76, w, 'MISSION');
-  const endY = wrap(ctx, 'CLEAR ALL 10 WAVES AND SAVE THE GRID', x + 14, 76 + 56, w - 28, 15, 18, INK, 700);
-  txt(ctx, 'BOSS AT WAVE 5 AND WAVE 10', x + 14, endY + 20, 13, LABEL, 700);
+  const endY = wrap(ctx, 'HOLD THE HARBOUR MOUTH ALL NIGHT', x + 14, 76 + 56, w - 28, 15, 18, INK, 700);
+  txt(ctx, 'GREAT WRECKS AT WAVE 5 AND WAVE 10', x + 14, endY + 20, 13, LABEL, 700);
   const ms = medalSummary(g.medals);
   txt(ctx, 'MEDALS ' + ms.total + ' OF ' + MEDALS.length + '  ·  B ' + ms.bronze + ' · S ' + ms.silver + ' · G ' + ms.gold, x + 14, endY + 40, 13, GOLD_DARK, 900);
   // MANIFEST
@@ -430,17 +419,17 @@ function drawPanelColumn(ctx, g) {
     yy += 22;
   }
   if (g.waveDef().boss) {
-    txt(ctx, 'BOSS', x + 14, yy, 14, RED_DARK, 900);
+    txt(ctx, 'WRECK', x + 14, yy, 14, RED_DARK, 900);
     txt(ctx, g.boss ? g.boss.def.name : '', x + w - 14, yy, 15, RED_DARK, 900, 'right');
     yy += 22;
   }
-  row(ctx, x, w, yy + 4, 'HOSTILES LEFT', String(g.enemiesLeft()));
+  row(ctx, x, w, yy + 4, 'FOES LEFT', String(g.enemiesLeft()));
   row(ctx, x, w, yy + 27, 'WAVE BONUS', (SCORE.waveClearPerWave * g.waveNumber()) + ' PTS', GREEN_DARK);
   // BOSS or WEAPONS
   const by = 388;
   if (g.boss) {
     card(ctx, x, by, w, 172);
-    cardTitle(ctx, x, by, w, 'BOSS: ' + g.boss.def.name, RED_DARK);
+    cardTitle(ctx, x, by, w, 'WRECK: ' + g.boss.def.name, RED_DARK);
     const frac = Math.max(0, g.boss.hp / g.boss.maxHp);
     ctx.fillStyle = '#e0d0a8'; rr(ctx, x + 14, by + 46, w - 28, 16, 4); ctx.fill();
     ctx.fillStyle = RED; if (frac > 0) { rr(ctx, x + 14, by + 46, (w - 28) * frac, 16, 4); ctx.fill(); }
@@ -464,18 +453,18 @@ function drawPanelColumn(ctx, g) {
       ctx.fillStyle = '#e0d0a8'; rr(ctx, x + 14, wy + 2, w - 28, 8, 4); ctx.fill();
       ctx.fillStyle = WEAPON_INK[g.weapon]; rr(ctx, x + 14, wy + 2, (w - 28) * (g.weaponT / 20), 8, 4); ctx.fill();
     }
-    txt(ctx, 'GRAZE A BULLET: +' + SCORE.grazePoints + ' PTS · COMBO TO x' + SCORE.comboMax, x + 14, by + 158, 12.5, LABEL, 700);
+    txt(ctx, 'SHAVE A STORM SHOT: +' + SCORE.grazePoints + ' PTS · COMBO TO x' + SCORE.comboMax, x + 14, by + 158, 12.5, LABEL, 700);
   }
   // RUN RECORD
   const ry = 570;
   card(ctx, x, ry, w, VIEW_H - ry - 6);
   cardTitle(ctx, x, ry, w, 'RUN RECORD');
   let ryy = ry + 58;
-  row(ctx, x, w, ryy, 'KILLS', String(g.stats.kills)); ryy += 24;
+  row(ctx, x, w, ryy, 'BREAKS', String(g.stats.kills)); ryy += 24;
   row(ctx, x, w, ryy, 'ACCURACY', g.stats.shots ? Math.min(100, Math.round((g.stats.hits / g.stats.shots) * 100)) + '%' : '-'); ryy += 24;
-  row(ctx, x, w, ryy, 'GRAZES', String(g.stats.grazes), TEAL); ryy += 24;
+  row(ctx, x, w, ryy, 'CLOSE SHAVES', String(g.stats.grazes), TEAL); ryy += 24;
   row(ctx, x, w, ryy, 'BEST COMBO', 'x' + g.bestCombo, GOLD_DARK); ryy += 24;
-  row(ctx, x, w, ryy, 'WAVES CLEARED', g.stats.wavesCleared + ' / ' + TOTAL_WAVES, GREEN_DARK); ryy += 24;
+  row(ctx, x, w, ryy, 'WAVES WEATHERED', g.stats.wavesCleared + ' / ' + TOTAL_WAVES, GREEN_DARK); ryy += 24;
   row(ctx, x, w, ryy, 'MEDALS', ms.total + ' / ' + MEDALS.length, GOLD_DARK);
 }
 
@@ -493,20 +482,20 @@ function drawCenterNote(ctx, g) {
   const cx = ARENA_X + ARENA_W / 2;
   card(ctx, ARENA_X + 190, 296, ARENA_W - 380, 96);
   head(ctx, 'WAVE CLEAR', cx, 344, 36, GREEN_DARK);
-  txt(ctx, 'NEXT WAVE INBOUND', cx, 370, 15, LABEL, 900, 'center');
+  txt(ctx, 'NEXT WAVE ROLLING IN', cx, 370, 15, LABEL, 900, 'center');
 }
 
-// ------------------------------------------------------- the ARSENAL (menu)
-function drawArsenal(ctx, g, hiScore) {
-  head(ctx, 'NEON VANGUARD', 30, 62, 52, YELLOW, 'left');
-  txt(ctx, '10-WAVE ARCADE DEFENCE - ONE SHIP, ONE GRID, NO QUARTER', 32, 90, 15, TEAL_BRIGHT, 900);
+// ------------------------------------------------- the CATALOGUE (menu)
+function drawCatalogue(ctx, g, hiScore) {
+  head(ctx, 'LAST LIGHT HARBOUR', 30, 62, 52, YELLOW, 'left');
+  txt(ctx, '10-WAVE STORM DEFENCE - ONE SKIFF, ONE LAMP, NO SHELTER', 32, 90, 15, TEAL_BRIGHT, 900);
   card(ctx, 1032, 22, 218, 46, CREAM_HI);
   txt(ctx, 'BEST ' + fmt(Math.max(hiScore, g.score)), 1141, 52, 19, INK, 900, 'center');
   // stat tiles: black slabs, gold numerals
   const tiles = [
-    [TOTAL_WAVES, 'WAVES'], [TOTAL_ENEMIES, 'HOSTILES'], [ENEMY_ORDER.length, 'HOSTILE TYPES'],
-    [WEAPON_ORDER.length, 'WEAPONS'], [Object.keys(POWERUPS).length, 'POWER-UPS'],
-    [Object.keys(BOSSES).length, 'BOSSES'], [MEDALS.length, 'MEDALS'],
+    [TOTAL_WAVES, 'WAVES'], [TOTAL_ENEMIES, 'FOES AFLOAT'], [ENEMY_ORDER.length, 'FOE TYPES'],
+    [WEAPON_ORDER.length, 'WEAPONS'], [Object.keys(POWERUPS).length, 'SALVAGE'],
+    [Object.keys(BOSSES).length, 'GREAT WRECKS'], [MEDALS.length, 'MEDALS'],
   ];
   const tw = (VIEW_W - 56 - 6 * 8) / 7;
   tiles.forEach(([v, label], i) => {
@@ -523,12 +512,15 @@ function drawArsenal(ctx, g, hiScore) {
   const cw = (VIEW_W - 56 - 9 * 6) / 10;
   WAVES.forEach((wv, i) => {
     const x = 28 + i * (cw + 6);
-    ctx.fillStyle = wv.boss ? '#4a1420' : '#232b45';
+    ctx.fillStyle = wv.boss ? '#4a2a14' : '#17333c';
     rr(ctx, x, 174, cw, 30, 6); ctx.fill();
     ctx.strokeStyle = 'rgba(248,236,212,0.3)'; ctx.lineWidth = 1; rr(ctx, x, 174, cw, 30, 6); ctx.stroke();
-    txt(ctx, (i + 1) + ' ' + wv.name, x + cw / 2, 193, 10, wv.boss ? '#ff8f9d' : CREAM, 700, 'center');
+    const chipName = (i + 1) + ' ' + wv.name;
+    ctx.font = '700 10px ' + F;
+    const chipPx = Math.min(10, 10 * (cw - 10) / Math.max(1, ctx.measureText(chipName).width));
+    txt(ctx, chipName, x + cw / 2, 193, chipPx, wv.boss ? '#ffb27a' : CREAM, 700, 'center');
   });
-  // hostile cards
+  // foe cards
   const ew = (VIEW_W - 56 - 5 * 10) / 6;
   ENEMY_ORDER.forEach((key, i) => {
     const e = ENEMIES[key];
@@ -541,7 +533,7 @@ function drawArsenal(ctx, g, hiScore) {
     txt(ctx, e.desc.toUpperCase(), x + ew / 2, y + 163, 10.5, LABEL, 700, 'center');
     wrap(ctx, 'BEAT IT: ' + BEAT_IT[key], x + 10, y + 186, ew - 20, 11.5, 14, TEAL, 700, 'center');
   });
-  // weapon + power-up cards
+  // weapon + salvage cards
   const aw = (VIEW_W - 56 - 7 * 9) / 8, ay = 446, ah = 108;
   WEAPON_ORDER.forEach((key, i) => {
     const wpn = WEAPONS[key];
@@ -560,10 +552,10 @@ function drawArsenal(ctx, g, hiScore) {
     txt(ctx, p.name, x + aw / 2, ay + 58, 13, INK, 900, 'center');
     wrap(ctx, p.desc.toUpperCase(), x + 8, ay + 78, aw - 16, 11, 13.5, TEAL, 700, 'center');
   });
-  // the medal board
+  // the service board
   const my = 566, mh = 148;
   card(ctx, 28, my, VIEW_W - 56, mh);
-  txt(ctx, 'THE MEDAL BOARD - ' + MEDALS.length + ' MEDALS, EVERY ONE EARNED INSIDE A SINGLE RUN', 42, my + 26, 15, INK, 900);
+  txt(ctx, 'THE SERVICE BOARD - ' + MEDALS.length + ' MEDALS, EVERY ONE EARNED INSIDE A SINGLE NIGHT', 42, my + 26, 15, INK, 900);
   let lx = 830;
   for (const tier of ['bronze', 'silver', 'gold']) {
     ctx.fillStyle = MEDAL_TIERS[tier].color;
@@ -604,7 +596,7 @@ function drawEndScreen(ctx, g, hiScore, history) {
   const win = g.mode === 'win';
   const grade = gradeFor(g.score);
   const newBest = hiScore > 0 && g.score > hiScore;
-  head(ctx, win ? 'GRID SAVED' : 'GAME OVER', 40, 94, 58, win ? GREEN : '#ffe9a8', 'left');
+  head(ctx, win ? 'THE LAMPS HELD' : 'GAME OVER', 40, 94, 58, win ? GREEN : '#ffe9a8', 'left');
   // grade medallion
   txt(ctx, 'GRADE', 1172, 26, 13, CREAM, 900, 'center');
   ctx.save();
@@ -615,22 +607,22 @@ function drawEndScreen(ctx, g, hiScore, history) {
   ctx.strokeStyle = 'rgba(29,21,8,0.35)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(1172, 82, 36, 0, Math.PI * 2); ctx.stroke();
   txt(ctx, grade, 1172, 100, 50, INK, 900, 'center');
   if (newBest) txt(ctx, 'NEW BEST!', 1172, 152, 16, CYAN, 900, 'center');
-  // the story of the run's end
+  // the story of the night's end
   const story = win
-    ? 'ALL 10 WAVES CLEARED - THE VOID MOTHER FALLS - THE GRID HELD'
-    : (g.deathCause || 'SHIP LOST') + ' · WAVE ' + g.waveNumber() + ' · ' + g.deathMargin + ' HOSTILES FROM CLEAR';
+    ? 'ALL 10 WAVES WEATHERED - THE DROWNED ADMIRAL FALLS - EVERY LAMP STILL LIT'
+    : (g.deathCause || 'SKIFF LOST') + ' · WAVE ' + g.waveNumber() + ' · ' + g.deathMargin + ' WRECKS FROM CLEAR';
   txt(ctx, story, 42, 134, 19, YELLOW, 900);
   // campaign progress strip
   WAVES.forEach((wv, i) => {
     const x = 62 + i * 129, y = 172;
     const cleared = win || i + 1 <= g.stats.wavesCleared;
     const diedHere = !win && i + 1 === g.waveNumber();
-    ctx.fillStyle = cleared ? GOLD : diedHere ? RED : '#3a2a2e';
+    ctx.fillStyle = cleared ? GOLD : diedHere ? RED : '#3a2c1e';
     ctx.beginPath(); ctx.arc(x, y, 13, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = 'rgba(248,236,212,0.4)'; ctx.lineWidth = 1.5; ctx.stroke();
-    txt(ctx, String(i + 1), x, y + 4.5, 12, cleared || diedHere ? INK : '#8d7a80', 900, 'center');
+    txt(ctx, String(i + 1), x, y + 4.5, 12, cleared || diedHere ? INK : '#8d7a5f', 900, 'center');
     if (i < 9) { ctx.strokeStyle = 'rgba(248,236,212,0.25)'; ctx.beginPath(); ctx.moveTo(x + 15, y); ctx.lineTo(x + 114, y); ctx.stroke(); }
-    txt(ctx, wv.name, x, y + 30, 9.5, cleared ? CREAM : '#8d7a80', 700, 'center');
+    txt(ctx, wv.name, x, y + 30, 9.5, cleared ? CREAM : '#8d7a5f', 700, 'center');
   });
   drawSourcePanel(ctx, g);
   drawMomentPanel(ctx, g, win);
@@ -640,10 +632,10 @@ function drawEndScreen(ctx, g, hiScore, history) {
   MEDALS.forEach((m, i) => {
     const x = 48 + i * 33, y = 640;
     const earned = g.medals.has(m.id);
-    ctx.fillStyle = earned ? MEDAL_TIERS[m.tier].color : '#2e2126';
+    ctx.fillStyle = earned ? MEDAL_TIERS[m.tier].color : '#2e2118';
     ctx.beginPath(); ctx.arc(x, y, 14, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = earned ? INK : 'rgba(248,236,212,0.25)'; ctx.lineWidth = 1.6; ctx.stroke();
-    txt(ctx, String(i + 1), x, y + 4.5, 12, earned ? INK : '#7d6a72', 900, 'center');
+    txt(ctx, String(i + 1), x, y + 4.5, 12, earned ? INK : '#7d6a52', 900, 'center');
   });
   head(ctx, 'MEDALS ' + ms.total + ' OF ' + MEDALS.length, 872, 636, 23, GOLD, 'left');
   txt(ctx, 'BRONZE ' + ms.bronze + ' · SILVER ' + ms.silver + ' · GOLD ' + ms.gold, 872, 662, 14, CREAM, 700);
@@ -659,19 +651,19 @@ function drawEndScreen(ctx, g, hiScore, history) {
 }
 
 function sourceDetail(g, key) {
-  if (key === 'PULSE' || key === 'SPREAD' || key === 'LANCE') return (g.mstats.killsByWeapon[key] || 0) + ' KILLS';
+  if (key === 'PULSE' || key === 'SPREAD' || key === 'LANCE') return (g.mstats.killsByWeapon[key] || 0) + ' BREAKS';
   if (key === 'BOSS') return g.mstats.bossHits + ' HULL HITS';
-  if (key === 'GRAZE') return g.stats.grazes + ' GRAZES';
+  if (key === 'GRAZE') return g.stats.grazes + ' SHAVES';
   if (key === 'WAVE') return g.stats.wavesCleared + ' WAVES';
-  return g.mstats.powerups + ' TAKEN';
+  return g.mstats.powerups + ' HAULED';
 }
 
 function drawSourcePanel(ctx, g) {
   const x = 36, y = 214, w = 472, h = 392;
   card(ctx, x, y, w, h);
-  txt(ctx, 'POINTS BY SOURCE', x + 16, y + 32, 17, INK, 900);
+  txt(ctx, 'THE HARBOUR LEDGER', x + 16, y + 32, 17, INK, 900);
   const acc = g.stats.shots ? Math.min(100, Math.round((g.stats.hits / g.stats.shots) * 100)) : 0;
-  txt(ctx, g.stats.kills + ' KILLS · BEST COMBO x' + g.bestCombo + ' · ' + g.stats.grazes + ' GRAZES · ' + acc + '% ACCURACY', x + 16, y + 54, 12.5, TEAL, 900);
+  txt(ctx, g.stats.kills + ' BREAKS · BEST COMBO x' + g.bestCombo + ' · ' + g.stats.grazes + ' SHAVES · ' + acc + '% ACCURACY', x + 16, y + 54, 12.5, TEAL, 900);
   // stacked bar of the ledger
   const total = Math.max(1, g.score);
   let bx = x + 16;
@@ -693,7 +685,7 @@ function drawSourcePanel(ctx, g) {
   txt(ctx, 'FINAL SCORE', x + 16, yy + 38, 17, INK, 900);
   txt(ctx, fmt(g.score), x + w - 16, yy + 40, 29, RED_DARK, 900, 'right');
   const best = g.waveScores.reduce((a, ws) => (ws.pts > (a ? a.pts : -1) ? ws : a), null);
-  if (best) txt(ctx, 'BEST WAVE ' + best.wave + ' · ' + fmt(best.pts) + ' BANKED IN IT', x + 16, yy + 64, 12.5, TEAL, 900);
+  if (best) txt(ctx, 'BEST WAVE ' + best.wave + ' · ' + fmt(best.pts) + ' BOOKED IN IT', x + 16, yy + 64, 12.5, TEAL, 900);
 }
 
 function drawMomentPanel(ctx, g, win) {
@@ -701,14 +693,14 @@ function drawMomentPanel(ctx, g, win) {
   card(ctx, x, y, w, h);
   txt(ctx, 'THE LAST MOMENT - WAVE ' + g.waveNumber(), x + 16, y + 32, 15.5, INK, 900);
   const mx = x + 16, my = y + 46, mw = w - 32, mh = 176;
-  ctx.fillStyle = '#131f42'; rr(ctx, mx, my, mw, mh, 6); ctx.fill();
+  ctx.fillStyle = '#0f3540'; rr(ctx, mx, my, mw, mh, 6); ctx.fill();
   ctx.strokeStyle = 'rgba(29,21,8,0.6)'; ctx.lineWidth = 2; rr(ctx, mx, my, mw, mh, 6); ctx.stroke();
   const lm = g.lastMoment;
   if (lm) {
     const sx = (px) => mx + ((px - ARENA_X) / ARENA_W) * mw;
     const sy = (py) => my + ((py - HUD_H) / (VIEW_H - HUD_H)) * mh;
     for (const b of lm.eBullets) {
-      ctx.fillStyle = '#ff5da2';
+      ctx.fillStyle = '#ff7847';
       ctx.beginPath(); ctx.arc(sx(b.x), sy(b.y), 2.2, 0, Math.PI * 2); ctx.fill();
     }
     for (const e of lm.enemies) {
@@ -724,12 +716,12 @@ function drawMomentPanel(ctx, g, win) {
     ctx.beginPath(); ctx.arc(sx(lm.ship.x), sy(lm.ship.y), 13, 0, Math.PI * 2); ctx.stroke();
     ctx.strokeStyle = RED;
     ctx.beginPath(); ctx.arc(sx(lm.ship.x), sy(lm.ship.y), 18, 0, Math.PI * 2); ctx.stroke();
-    drawShip(ctx, sx(lm.ship.x), sy(lm.ship.y), 9, false, 0);
+    drawSkiff(ctx, sx(lm.ship.x), sy(lm.ship.y), 9, false, 0);
   }
-  txt(ctx, win ? 'THE RUN, LIFE BY LIFE' : 'WHY YOU LOST', x + 16, y + 252, 15, INK, 900);
+  txt(ctx, win ? 'THE NIGHT, SKIFF BY SKIFF' : 'HOW THE SKIFF WENT DOWN', x + 16, y + 252, 15, INK, 900);
   let yy = y + 278;
   if (g.deaths.length === 0) {
-    txt(ctx, 'NO LIVES LOST - THE GRID HELD', x + 16, yy, 13, LABEL, 700);
+    txt(ctx, 'NO SKIFFS LOST - THE LAMPS HELD', x + 16, yy, 13, LABEL, 700);
   }
   g.deaths.slice(-5).forEach((d, i) => {
     txt(ctx, (i + 1) + '. WAVE ' + d.wave + ' - ' + d.cause, x + 16, yy, 12.5, LABEL, 700);
@@ -746,20 +738,20 @@ function drawBestPanel(ctx, g, hiScore, history, grade) {
   const x = 876, y = 214, w = 368, h = 392;
   ctx.save();
   ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 12; ctx.shadowOffsetY = 5;
-  ctx.fillStyle = '#40141f'; rr(ctx, x, y, w, h, 10); ctx.fill();
+  ctx.fillStyle = '#33200f'; rr(ctx, x, y, w, h, 10); ctx.fill();
   ctx.restore();
   ctx.strokeStyle = CREAM; ctx.lineWidth = 2; rr(ctx, x, y, w, h, 10); ctx.stroke();
-  txt(ctx, 'BEST 10 SCORES', x + w / 2, y + 34, 17, GOLD, 900, 'center');
+  txt(ctx, 'BEST 10 NIGHTS', x + w / 2, y + 34, 17, GOLD, 900, 'center');
   const entries = [...history.map((hst) => ({ ...hst, current: false })), { score: g.score, wave: g.waveNumber(), grade, current: true }]
     .sort((a, b) => b.score - a.score).slice(0, 10);
   let yy = y + 68;
   entries.forEach((e, i) => {
     if (e.current) { ctx.fillStyle = 'rgba(245,197,66,0.2)'; rr(ctx, x + 10, yy - 19, w - 20, 27, 5); ctx.fill(); }
-    txt(ctx, (i + 1) + '.', x + 18, yy, 14, '#c9a7ae', 700);
+    txt(ctx, (i + 1) + '.', x + 18, yy, 14, '#c9b294', 700);
     txt(ctx, fmt(e.score), x + 52, yy, 17, e.current ? GOLD : CREAM, 900);
-    txt(ctx, 'WAVE ' + e.wave, x + w - 62, yy, 12.5, '#c9a7ae', 700, 'right');
+    txt(ctx, 'WAVE ' + e.wave, x + w - 62, yy, 12.5, '#c9b294', 700, 'right');
     txt(ctx, e.grade, x + w - 18, yy, 15, GRADE_COLORS[e.grade] || CREAM, 900, 'right');
     yy += 31;
   });
-  if (entries.length < 3) txt(ctx, 'EVERY RUN YOU FINISH JOINS THIS TABLE', x + w / 2, y + h - 18, 11, '#c9a7ae', 700, 'center');
+  if (entries.length < 3) txt(ctx, 'EVERY NIGHT YOU FINISH JOINS THIS TABLE', x + w / 2, y + h - 18, 11, '#c9b294', 700, 'center');
 }

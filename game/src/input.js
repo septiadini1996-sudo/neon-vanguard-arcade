@@ -1,7 +1,7 @@
-// NEON VANGUARD - input.js
-// Keyboard, mouse and touch in one place. The ship answers in the same
+// LAST LIGHT HARBOUR - input.js
+// Keyboard, mouse and touch in one place. The skiff answers in the same
 // frame: keys are read directly by the simulation every step, the mouse
-// steers while it moves, and a touch drag moves the ship with the finger
+// steers while it moves, and a touch drag moves the skiff with the finger
 // while auto-fire stays on.
 
 export class Input {

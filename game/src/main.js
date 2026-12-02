@@ -1,8 +1,8 @@
-// NEON VANGUARD - main.js
+// LAST LIGHT HARBOUR - main.js
 // Boot and the frame loop: wires input, sound, simulation and rendering,
-// runs the cabinet states (menu, play, pause, game over, victory), and
-// serves the deterministic screenshot states when the page is opened with
-// ?shot=<name> (see shots.js).
+// runs the cabinet states (catalogue, play, pause, game over, victory),
+// and serves the deterministic screenshot states when the page is opened
+// with ?shot=<name> (see shots.js).
 
 import { Game } from './sim.js';
 import { drawGame } from './render.js';

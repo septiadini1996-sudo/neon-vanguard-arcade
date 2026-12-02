@@ -1,4 +1,4 @@
-// NEON VANGUARD - random.js
+// LAST LIGHT HARBOUR - random.js
 // A tiny seeded random generator (mulberry32). The game seeds it from the
 // clock for live play and from a fixed number for screenshot states, so a
 // shot is the same render every time it is taken.

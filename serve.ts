@@ -1,4 +1,4 @@
-// NEON VANGUARD - serve.ts: a tiny static server for local play-testing.
+// LAST LIGHT HARBOUR - serve.ts: a tiny static server for local play-testing.
 //   node serve.ts   then open http://localhost:8080
 // Serves game/ only, with the content types a browser needs for ES modules.
 
@@ -23,4 +23,4 @@ createServer((req, res) => {
   }
   res.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream' });
   res.end(readFileSync(file));
-}).listen(8080, () => console.log('NEON VANGUARD at http://localhost:8080'));
+}).listen(8080, () => console.log('LAST LIGHT HARBOUR at http://localhost:8080'));

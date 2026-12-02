@@ -1,4 +1,4 @@
-// NEON VANGUARD - audio.js
+// LAST LIGHT HARBOUR - audio.js
 // Procedural WebAudio sound: no audio files, every effect is a small
 // oscillator phrase written here. Shooting, explosions, pickups, the boss
 // alarm and the wave-clear jingle. M mutes; the context starts on the

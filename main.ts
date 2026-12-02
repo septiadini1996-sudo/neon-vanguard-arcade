@@ -1,4 +1,4 @@
-// NEON VANGUARD - the hand-in program (Node 22, standard library only).
+// LAST LIGHT HARBOUR - the hand-in program (Node 22, standard library only).
 // The game itself is the static site in game/ (open game/index.html in any
 // browser, no build step, no network). This program hands it in: it copies
 // game/ and screenshots/ from beside this file into the output directory
@@ -34,4 +34,4 @@ const caps: DossierCaps = {
 };
 
 writeFileSync(join(out, 'dossier.json'), buildDossier(out, caps));
-console.log('NEON VANGUARD handed in: game/, screenshots/ and dossier.json written to ' + out);
+console.log('LAST LIGHT HARBOUR handed in: game/, screenshots/ and dossier.json written to ' + out);
