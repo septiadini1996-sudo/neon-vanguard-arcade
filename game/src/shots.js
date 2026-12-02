@@ -126,11 +126,12 @@ export function buildShot(name, seed, sound) {
 
   if (name === 'cover') {
     // THE COVER: wave 5, the RUNAWAY BARGE fight at full drama - the
-    // barge low and huge in the frame at 44% hull with its radial burst
-    // already in the air, a WATERSPOUT escort dying off its stern with
-    // the kill's arithmetic printed in the scene, twelve escorts crowding
-    // the water, and the little skiff below mid-dodge, close-shave sparks
-    // flying off both gunwales as it threads the deck-gun volleys.
+    // painted barge low and huge in the frame at 44% hull with its
+    // radial burst already in the air, a WATERSPOUT escort dying in
+    // the water off its stern with the kill's arithmetic printed in
+    // the scene, twelve escorts crowding the water below the hull,
+    // and the little skiff below mid-dodge, close-shave sparks flying
+    // off both gunwales as it threads the deck-gun volleys.
     g.mode = 'play';
     g.startWave(4);
     g.spawnQueue = [];
@@ -158,28 +159,30 @@ export function buildShot(name, seed, sound) {
       const a = (k / 10) * Math.PI * 2 + 0.3;
       g.eBullets.push({ x: b.x + Math.cos(a) * 152, y: b.y + 8 + Math.sin(a) * 152, vx: Math.cos(a) * 165, vy: Math.sin(a) * 165 + 60, r: 4, grazed: false });
     }
-    // twelve escorts crowd the board around their boss
-    placeEnemy(g, 'DRIFTER', 120, 300); placeEnemy(g, 'WEAVER', 185, 415);
+    // twelve escorts crowd the water around their boss - in v5 they
+    // hold the sea below the painted hull, none standing on its deck
+    placeEnemy(g, 'DRIFTER', 110, 470); placeEnemy(g, 'WEAVER', 185, 445);
     const gunner = placeEnemy(g, 'GUNNER', 150, 520, 1);
     gunner.fireT = 0.5;
-    placeEnemy(g, 'DRIFTER', 255, 205); placeEnemy(g, 'CARRIER', 300, 470); placeEnemy(g, 'DRIFTER', 255, 585);
-    placeEnemy(g, 'DRIFTER', 815, 300); placeEnemy(g, 'WEAVER', 745, 420); placeEnemy(g, 'GUNNER', 790, 545);
-    placeEnemy(g, 'DIVER', 700, 215); placeEnemy(g, 'DRIFTER', 620, 470); placeEnemy(g, 'CARRIER', 648, 596);
+    placeEnemy(g, 'DRIFTER', 250, 520); placeEnemy(g, 'CARRIER', 300, 470); placeEnemy(g, 'DRIFTER', 255, 585);
+    placeEnemy(g, 'DRIFTER', 845, 470); placeEnemy(g, 'WEAVER', 745, 420); placeEnemy(g, 'GUNNER', 790, 545);
+    placeEnemy(g, 'DIVER', 690, 520); placeEnemy(g, 'DRIFTER', 620, 470); placeEnemy(g, 'CARRIER', 648, 596);
     // hull-hit sparks where the LANCE strikes, and the escort kill: a
-    // JUGGERNAUT bursting off the boss's right wingtip, math in scene
+    // JUGGERNAUT bursting in the water off the painted stern, math in
+    // scene
     g.burst(b.x - 66, 388, '#ffffff', 7, 130);
     g.burst(b.x + 30, 394, '#ffd23e', 5, 110);
-    g.burst(672, 352, '#8fd0ff', 20, 250);
-    g.burst(672, 352, '#ffffff', 9, 190);
-    g.burst(672, 352, '#ffd23e', 9, 210);
-    debris(g, 672, 352, ['#8fd0ff', '#ffd23e', '#ffffff', '#86c5da']);
+    g.burst(782, 452, '#8fd0ff', 20, 250);
+    g.burst(782, 452, '#ffffff', 9, 190);
+    g.burst(782, 452, '#ffd23e', 9, 210);
+    debris(g, 782, 452, ['#8fd0ff', '#ffd23e', '#ffffff', '#86c5da']);
     // close-shave sparks off both gunwales as the skiff threads the gap
     g.burst(348, 640, '#7fd4e8', 7, 130);
     g.burst(406, 628, '#ffffff', 5, 100);
     g.powerups.push({ kind: 'RAPID', def: POWERUPS.RAPID, x: 205, y: 622, vy: 95, t: 0 });
-    g.floaters.push({ x: 672, y: 318, text: '+3,200', t: 0.2, color: '#ffd23e' });
-    g.floaters.push({ x: 672, y: 345, text: '800 x COMBO 4 = 3,200', t: 0.2, color: '#ffd23e', math: true });
-    g.floaters.push({ x: 672, y: 282, text: 'x4', t: 0.2, color: '#f5c542', badge: true });
+    g.floaters.push({ x: 782, y: 432, text: '+3,200', t: 0.2, color: '#ffd23e' });
+    g.floaters.push({ x: 782, y: 500, text: '800 x COMBO 4 = 3,200', t: 0.2, color: '#ffd23e', math: true });
+    g.floaters.push({ x: 782, y: 404, text: 'x4', t: 0.2, color: '#f5c542', badge: true });
     g.floaters.push({ x: b.x - 66, y: 356, text: '+10', t: 0.15, color: '#ffd23e' });
     g.floaters.push({ x: 492, y: 618, text: 'CLOSE SHAVE +25', t: 0.1, color: '#7fd4e8' });
     g.floaters.push({ x: ARENA_X + 352, y: 606, text: 'x4', t: 0.2, color: '#f5c542', badge: true });

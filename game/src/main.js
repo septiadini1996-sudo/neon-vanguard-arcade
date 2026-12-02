@@ -2,7 +2,9 @@
 // Boot and the frame loop: wires input, sound, simulation and rendering,
 // runs the cabinet states (catalogue, play, pause, game over, victory),
 // and serves the deterministic screenshot states when the page is opened
-// with ?shot=<name> (see shots.js).
+// with ?shot=<name> (see shots.js). Live play starts at once - the
+// paintings (assets.js) settle in as they decode - while a screenshot
+// waits for them, so the maker's frames are exact.
 
 import { Game } from './sim.js';
 import { drawGame } from './render.js';
@@ -10,6 +12,7 @@ import { Input } from './input.js';
 import { SoundBank } from './audio.js';
 import { makeRandom } from './random.js';
 import { buildShot } from './shots.js';
+import { paintingsReady } from './assets.js';
 import { gradeFor } from './medals.js';
 import { VIEW_W, VIEW_H } from './config.js';
 
@@ -26,6 +29,9 @@ let history = [];
 
 if (shotName) {
   // Screenshot mode: build the frozen state, draw it once, flag ready.
+  // The paintings settle first, so a shot never catches the board
+  // half-painted - two runs of a shot are byte-identical.
+  await paintingsReady();
   const g = buildShot(shotName, Number(params.get('seed') || 1), sound);
   drawGame(ctx, g, 42500, g.pastRuns || []);
   document.title = 'shot-ready';

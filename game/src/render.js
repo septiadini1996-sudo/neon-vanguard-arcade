@@ -2,7 +2,10 @@
 // All drawing. One cabinet system on every screen, borrowed from the
 // harbour-office school: cream ledger cards with ink borders on a dark
 // vignetted backdrop, the harbour mouth as a physical board of wet teal
-// water with a soft shadow, one chunky display face for headlines
+// water with a soft shadow, and - since v5 - real paintings under the
+// fight: generated storm water, the two great wrecks as portraits with
+// the boss anchored to his own painted hull, and the lamplit quay
+// behind the catalogue. One chunky display face for headlines
 // (always ink-outlined), black data on cream, and a fixed colour
 // language - teal for combo and system bonuses, yellow for scoring
 // events, red for danger only, gold for bests and grades, amber for the
@@ -14,6 +17,7 @@ import { VIEW_W, VIEW_H, ARENA_X, ARENA_W, PANEL_X, PANEL_W, HUD_H, SHIP, WEAPON
 import { MEDALS, MEDAL_TIERS, gradeFor, GRADE_COLORS, medalSummary } from './medals.js';
 import { drawSkiff, drawEnemy, drawBoss, drawPowerup } from './sprites.js';
 import { makeRandom } from './random.js';
+import { painting } from './assets.js';
 
 const F = '"Noto Sans Display","Arial Black","Arial",sans-serif';
 const INK = '#1d1508';
@@ -38,6 +42,41 @@ const SHIP_SCALE = 1.75;
 const ENEMY_SCALE = 1.75;
 const BOSS_SCALE = 1.45;
 const WEAPON_INK = { PULSE: '#c2571d', SPREAD: '#96700a', LANCE: '#b35c09' };
+// The two great wrecks are portraits now, not vector hulls: each boss
+// painting is drawn hull-anchored to the boss's own position, so the
+// painted hull IS the boss. hullCX/hullCY: the hull's centre as a
+// fraction of the portrait (measured on the paintings themselves);
+// zoomW: the portrait's width on the board; gunSpread/gunY: where the
+// deck guns stand relative to the boss - on the painting's lamp line,
+// so telegraphs and volleys speak from the painted hull.
+const PAINTED_BOSS = {
+  DREADNOUGHT: { img: 'barge', hullCX: 0.526, hullCY: 0.338, zoomW: 1200, gunSpread: 2.4, gunY: 64 },
+  VOIDMOTHER: { img: 'admiral', hullCX: 0.462, hullCY: 0.449, zoomW: 990, gunSpread: 2.2, gunY: 150 },
+};
+
+// The active boss's painting setup, or null when there is no boss or
+// its portrait has not decoded (the vector hull draws instead).
+function paintedBoss(g) {
+  if (!g.boss) return null;
+  const p = PAINTED_BOSS[g.boss.kind];
+  if (!p) return null;
+  const img = painting(p.img);
+  return img ? { ...p, img } : null;
+}
+
+// Where one of the painted wreck's deck guns stands, in board pixels.
+function bossGunPoint(g, p, tx) {
+  return { x: g.boss.x + tx * p.gunSpread, y: g.boss.y + p.gunY };
+}
+
+// Draw an image so it covers the rect, the crop centred on the focal
+// point (fractions of the overflow): the painting's own composition
+// decides what the crop keeps.
+function drawCover(ctx, img, x, y, w, h, fx = 0.5, fy = 0.5) {
+  const s = Math.max(w / img.naturalWidth, h / img.naturalHeight);
+  const dw = img.naturalWidth * s, dh = img.naturalHeight * s;
+  ctx.drawImage(img, x + (w - dw) * fx, y + (h - dh) * fy, dw, dh);
+}
 const SOURCE_STYLE = [
   ['PULSE', 'FLARE GUN', '#c2571d'], ['SPREAD', 'SEARCHLIGHT', '#96700a'], ['LANCE', 'HARBOUR CANNON', '#b35c09'],
   ['BOSS', 'THE GREAT WRECKS', '#b31b1b'], ['GRAZE', 'CLOSE SHAVES', '#0d8a7d'], ['WAVE', 'WAVE BONUSES', '#7a5fd0'], ['PICKUP', 'SALVAGE', '#c97b4a'],
@@ -128,9 +167,30 @@ function backdrop(ctx, warm = '22,17,12') {
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 }
 
+// The catalogue stands on the lamplit quay itself: the painting fills
+// the screen under a dusk wash, so the cream cards read as the harbour
+// office's papers laid over its own window.
+function menuBackdrop(ctx) {
+  const q = painting('quay');
+  if (!q) { backdrop(ctx); return; }
+  drawCover(ctx, q, 0, 0, VIEW_W, VIEW_H, 0.5, 0.42);
+  ctx.fillStyle = 'rgba(14,10,7,0.38)';
+  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+}
+
+// The ledger is read by lamplight over dark water: the storm painting
+// under a heavier wash, the documents lit on top of it.
+function endBackdrop(ctx) {
+  const w = painting('waves');
+  if (!w) { backdrop(ctx, '24,14,10'); return; }
+  drawCover(ctx, w, 0, 0, VIEW_W, VIEW_H, 0.5, 0.5);
+  ctx.fillStyle = 'rgba(16,9,6,0.58)';
+  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+}
+
 export function drawGame(ctx, g, hiScore, history = []) {
-  if (g.mode === 'menu') { backdrop(ctx); drawCatalogue(ctx, g, hiScore); return; }
-  if (g.mode === 'over' || g.mode === 'win') { backdrop(ctx, '24,14,10'); drawEndScreen(ctx, g, hiScore, history); return; }
+  if (g.mode === 'menu') { menuBackdrop(ctx); drawCatalogue(ctx, g, hiScore); return; }
+  if (g.mode === 'over' || g.mode === 'win') { endBackdrop(ctx); drawEndScreen(ctx, g, hiScore, history); return; }
   backdrop(ctx);
   ctx.save();
   if (g.shake > 0) ctx.translate((Math.random() - 0.5) * g.shake, (Math.random() - 0.5) * g.shake);
@@ -143,6 +203,28 @@ export function drawGame(ctx, g, hiScore, history = []) {
   if (g.bannerT > 0 && g.mode === 'play') drawWaveBanner(ctx, g);
   if (g.mode === 'waveclear') drawCenterNote(ctx, g);
   ctx.restore();
+}
+
+// Soften a boss portrait into the board's own water: its lower and
+// side edges melt into the deep teal the board is painted with, so
+// the portrait reads as the harbour itself, not a picture pasted on.
+function fadePaintingEdges(ctx, dx, dy, dw, dh) {
+  const base = '10,42,51';
+  const bot = ctx.createLinearGradient(0, dy + dh - 120, 0, dy + dh);
+  bot.addColorStop(0, 'rgba(' + base + ',0)');
+  bot.addColorStop(1, 'rgba(' + base + ',0.94)');
+  ctx.fillStyle = bot;
+  ctx.fillRect(dx, dy + dh - 120, dw, 120);
+  const left = ctx.createLinearGradient(dx, 0, dx + 80, 0);
+  left.addColorStop(0, 'rgba(' + base + ',0.94)');
+  left.addColorStop(1, 'rgba(' + base + ',0)');
+  ctx.fillStyle = left;
+  ctx.fillRect(dx, dy, 80, dh);
+  const right = ctx.createLinearGradient(dx + dw - 80, 0, dx + dw, 0);
+  right.addColorStop(0, 'rgba(' + base + ',0)');
+  right.addColorStop(1, 'rgba(' + base + ',0.94)');
+  ctx.fillStyle = right;
+  ctx.fillRect(dx + dw - 80, dy, 80, dh);
 }
 
 // ---------------------------------------------------------------- board
@@ -160,6 +242,24 @@ function drawBoard(ctx, g) {
   rr(ctx, ARENA_X - 6, 62, ARENA_W + 12, VIEW_H - 68, 14); ctx.fill();
   ctx.save();
   rr(ctx, ARENA_X - 6, 62, ARENA_W + 12, VIEW_H - 68, 14); ctx.clip();
+  // the painted sea: a boss portrait with its hull anchored on the
+  // boss, or the open storm water. The plain gradient above stays as
+  // the fallback until a painting decodes.
+  const pb = paintedBoss(g);
+  let painted = false;
+  if (pb) {
+    const dw = pb.zoomW, dh = dw * pb.img.naturalHeight / pb.img.naturalWidth;
+    const dx = g.boss.x - pb.hullCX * dw, dy = g.boss.y - pb.hullCY * dh;
+    ctx.drawImage(pb.img, dx, dy, dw, dh);
+    fadePaintingEdges(ctx, dx, dy, dw, dh);
+    painted = true;
+  } else {
+    const wImg = painting('waves');
+    if (wImg) {
+      drawCover(ctx, wImg, ARENA_X - 6, 62, ARENA_W + 12, VIEW_H - 68, 0.5, 0.5);
+      painted = true;
+    }
+  }
   // lamp pools: warm light resting on the wet water under everything
   for (const n of LAMP_POOLS) {
     const ng = ctx.createRadialGradient(n.x, n.y, 0, n.x, n.y, n.r);
@@ -177,8 +277,9 @@ function drawBoard(ctx, g) {
     ctx.lineTo(d.x, y + d.len);
   }
   ctx.stroke();
-  // swell bands: long soft rollers crossing the mouth, foam on the crests
-  for (let j = 0; j < 5; j++) {
+  // swell bands: long soft rollers crossing the mouth, foam on the
+  // crests - only on the plain board; the paintings carry their own sea
+  for (let j = 0; j < (painted ? 0 : 5); j++) {
     const y = 140 + j * 138;
     ctx.strokeStyle = 'rgba(6,22,28,0.4)'; ctx.lineWidth = 9;
     ctx.beginPath(); ctx.moveTo(ARENA_X, y); ctx.lineTo(ARENA_R, y); ctx.stroke();
@@ -220,20 +321,65 @@ function drawTelegraphs(ctx, g) {
     }
   }
   if (g.boss && g.boss.intentT !== undefined && g.boss.intentT < 0.6) {
-    for (const tx of g.boss.turretX) aim(g.boss.x + tx * BOSS_SCALE, g.boss.y + 66);
+    const pb = paintedBoss(g);
+    for (const tx of g.boss.turretX) {
+      if (pb) { const gp = bossGunPoint(g, pb, tx); aim(gp.x, gp.y + 12); }
+      else aim(g.boss.x + tx * BOSS_SCALE, g.boss.y + 66);
+    }
   }
   ctx.restore();
+}
+
+// A pool of lamplight resting on the water under a live actor: it
+// grounds the sprite in the painted sea, so no glyph floats.
+function lightPool(ctx, x, y, r) {
+  const rad = r * 2.3;
+  const gr = ctx.createRadialGradient(x, y + r * 0.35, 0, x, y + r * 0.35, rad);
+  gr.addColorStop(0, 'rgba(255,176,46,0.13)');
+  gr.addColorStop(1, 'rgba(255,176,46,0)');
+  ctx.fillStyle = gr;
+  ctx.fillRect(x - rad, y + r * 0.35 - rad, rad * 2, rad * 2);
+}
+
+// The painted wreck's deck guns: brass-rimmed mounts standing on the
+// portrait's lamp line, where the telegraphs aim from. They flare as
+// the intent timer runs down, so the wreck's next volley is readable
+// on the painting itself.
+function drawPaintedGuns(ctx, g, pb) {
+  const b = g.boss;
+  const charging = b.intentT !== undefined && b.intentT < 0.6;
+  for (const tx of b.turretX) {
+    const gp = bossGunPoint(g, pb, tx);
+    lightPool(ctx, gp.x, gp.y, 16);
+    ctx.save();
+    ctx.shadowColor = '#ffb02e'; ctx.shadowBlur = charging ? 22 : 12;
+    ctx.fillStyle = '#17100a';
+    ctx.strokeStyle = '#ffcf7a'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(gp.x, gp.y, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = charging ? '#ffd23e' : '#ffb02e';
+    ctx.fillRect(gp.x - 2.5, gp.y, 5, 15);
+    ctx.fillStyle = '#fff3cf';
+    ctx.beginPath(); ctx.arc(gp.x, gp.y, 3.4, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
 }
 
 function drawEntities(ctx, g) {
   for (const p of g.powerups) shadowOf(ctx, p.x, p.y, 13);
   for (const e of g.enemies) shadowOf(ctx, e.x, e.y, e.radius * ENEMY_SCALE);
-  if (g.boss) shadowOf(ctx, g.boss.x, g.boss.y, g.boss.radius * BOSS_SCALE);
+  if (g.boss && !paintedBoss(g)) shadowOf(ctx, g.boss.x, g.boss.y, g.boss.radius * BOSS_SCALE);
   if (!g.ship.dead) shadowOf(ctx, g.ship.x, g.ship.y, SHIP.radius * SHIP_SCALE);
+  for (const p of g.powerups) lightPool(ctx, p.x, p.y, 13);
+  for (const e of g.enemies) lightPool(ctx, e.x, e.y, e.radius * ENEMY_SCALE);
+  if (!g.ship.dead) lightPool(ctx, g.ship.x, g.ship.y, SHIP.radius * SHIP_SCALE);
   drawTelegraphs(ctx, g);
   for (const p of g.powerups) drawPowerup(ctx, p, g.time);
   for (const e of g.enemies) drawEnemy(ctx, e, g.time, ENEMY_SCALE);
-  if (g.boss) drawBoss(ctx, g.boss, g.time, BOSS_SCALE);
+  if (g.boss) {
+    const pb = paintedBoss(g);
+    if (pb) drawPaintedGuns(ctx, g, pb);
+    else drawBoss(ctx, g.boss, g.time, BOSS_SCALE);
+  }
   for (const b of g.eBullets) {
     ctx.save();
     ctx.shadowColor = '#ff5a2e'; ctx.shadowBlur = 12;
