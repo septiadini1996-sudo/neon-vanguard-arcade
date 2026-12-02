@@ -289,7 +289,7 @@ function drawEntities(ctx, g) {
       ctx.font = '900 15px ' + F; ctx.fillStyle = GOLD;
       ctx.fillText(f.text, f.x, f.y + 1);
     } else {
-      ctx.font = '700 16px ' + F;
+      ctx.font = (f.math ? '900 13.5px ' : '700 16px ') + F;
       ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(10,10,20,0.65)'; ctx.lineWidth = 3;
       ctx.strokeText(f.text, f.x, f.y);
       ctx.fillStyle = f.color;

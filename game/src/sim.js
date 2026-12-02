@@ -188,6 +188,11 @@ export class Game {
     this.mstats.killsByType[e.type] = (this.mstats.killsByType[e.type] || 0) + 1;
     this.comboTimer = SCORE.comboWindowSec;
     this.scoreBy[wk] += this.addScore(e.def.points, e.x, e.y, '+{p}');
+    // the kill's own arithmetic, printed in the scene under the popup:
+    // a heavy kill shows its multiplication where it happened
+    if (e.def.points >= 300) {
+      this.floaters.push({ x: e.x, y: e.y + 27, text: e.def.points + ' x COMBO ' + this.combo + ' = ' + (e.def.points * this.combo).toLocaleString('en-US'), t: 0, color: '#ffd23e', math: true });
+    }
     if (e.type === 'CARRIER') this.feed('CARRIER SPLIT!', '', '#4effa6');
     const before = this.combo;
     this.combo = Math.min(SCORE.comboMax, this.combo + (this.stats.kills % 3 === 0 ? 1 : 0));
