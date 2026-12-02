@@ -1,107 +1,203 @@
 // NEON VANGUARD - render.js
-// All drawing. One visual system everywhere: deep navy panels with a 2px
-// gold border, gold condensed headlines, white bold data, red only for
-// danger, cyan only for the player and information. The same HUD and the
-// same intel panel frame the menu, the fight, the boss and the end screen,
-// so every screenshot reads as the same cabinet.
+// All drawing. One cabinet system on every screen, borrowed from the
+// workbench-arcade school: cream cards with ink borders on a dark
+// vignetted backdrop, the arena as a physical board with a soft shadow,
+// one chunky display face for headlines (always ink-outlined), black data
+// on cream, and a fixed colour language - teal for combo and system
+// bonuses, yellow for scoring events, red for danger only, gold for
+// bests and grades, cyan for special callouts. Every sprite stands on a
+// soft elliptical shadow, attacks are telegraphed with dotted lines, and
+// the score's own arithmetic is printed live, the moment it happens.
 
-import { VIEW_W, VIEW_H, ARENA_X, ARENA_W, PANEL_X, PANEL_W, HUD_H, SHIP, WEAPONS, ENEMIES, ENEMY_ORDER, POWERUPS, WAVES, TOTAL_WAVES, SCORE } from './config.js';
+import { VIEW_W, VIEW_H, ARENA_X, ARENA_W, PANEL_X, PANEL_W, HUD_H, SHIP, WEAPONS, WEAPON_ORDER, ENEMIES, ENEMY_ORDER, POWERUPS, BOSSES, WAVES, TOTAL_WAVES, TOTAL_ENEMIES, SCORE } from './config.js';
+import { MEDALS, MEDAL_TIERS, gradeFor, GRADE_COLORS, medalSummary } from './medals.js';
 import { drawShip, drawEnemy, drawBoss, drawPowerup } from './sprites.js';
 import { makeRandom } from './random.js';
 
-const NAVY = '#0a1128';
-const NAVY2 = '#0d1734';
+const F = '"Noto Sans Display","Arial Black","Arial",sans-serif';
+const INK = '#1d1508';
+const CREAM = '#f8ecd4';
+const CREAM_HI = '#fff8e8';
+const LABEL = '#4a3f2c';
+const TEAL = '#0d8a7d';
+const TEAL_BRIGHT = '#2ad4c4';
 const GOLD = '#f5c542';
-const WHITE = '#f4f7ff';
-const DIM = '#8fa3c8';
-const RED = '#ff4757';
-const CYAN = '#37e6ff';
+const GOLD_DARK = '#9a7410';
+const YELLOW = '#ffd23e';
+const RED = '#d92323';
+const RED_DARK = '#b31b1b';
+const GREEN_DARK = '#157347';
 const GREEN = '#2ee66b';
+const CYAN = '#37e6ff';
 const ARENA_R = ARENA_X + ARENA_W;
+const WEAPON_INK = { PULSE: '#0e7c99', SPREAD: '#3f9e2f', LANCE: '#c77f0a' };
+const SOURCE_STYLE = [
+  ['PULSE', 'PULSE BLASTER', '#0e7c99'], ['SPREAD', 'TRI-SCATTER', '#3f9e2f'], ['LANCE', 'LANCE CANNON', '#c77f0a'],
+  ['BOSS', 'BOSS HULL & KILLS', '#b31b1b'], ['GRAZE', 'GRAZE BONUSES', '#12b5a5'], ['WAVE', 'WAVE BONUSES', '#7a5fd0'], ['PICKUP', 'PICKUPS', '#d1608a'],
+];
+const BEAT_IT = {
+  DRIFTER: 'NO GUN - FARM IT FOR COMBO',
+  WEAVER: 'WEAVES WIDE - HOLD CENTRE, LET IT COME',
+  DIVER: 'LOCKS ON, THEN DIVES - SIDESTEP AS IT TIPS',
+  GUNNER: 'FIRES EVERY 1.6 S - KILL IT BETWEEN SHOTS',
+  CARRIER: 'SPLITS IN TWO - SAVE SPREAD FOR THE TWINS',
+  JUGGERNAUT: 'TWIN AIMED SHOTS - LANCE IT, KEEP MOVING',
+};
+const WEAPON_TIP = {
+  PULSE: 'NEVER EXPIRES - ALWAYS READY',
+  SPREAD: 'POINT-BLANK SHREDS CROWDS',
+  LANCE: 'PIERCE A WHOLE COLUMN AT ONCE',
+};
 
 const starRng = makeRandom(7);
 const STARS = Array.from({ length: 130 }, () => ({ x: starRng.range(ARENA_X, ARENA_R), y: starRng.range(0, VIEW_H), z: starRng.pick([0.3, 0.6, 1]), r: starRng.range(0.7, 1.9) }));
 
-function panel(ctx, x, y, w, h, title) {
-  ctx.fillStyle = NAVY;
-  ctx.fillRect(x, y, w, h);
-  ctx.strokeStyle = GOLD; ctx.lineWidth = 2;
-  ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
-  if (title) {
-    ctx.fillStyle = GOLD;
-    ctx.font = 'bold 17px "Arial Narrow", Arial, sans-serif';
-    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-    ctx.fillText(title, x + 14, y + 24);
-    ctx.fillRect(x + 14, y + 31, w - 28, 1.5);
-  }
+function rr(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
 }
-function line(ctx, x, y, label, value, color = WHITE, labelColor = DIM) {
-  ctx.font = 'bold 15px "Arial Narrow", Arial, sans-serif';
-  ctx.textAlign = 'left'; ctx.fillStyle = labelColor;
-  ctx.fillText(label, x, y);
-  ctx.textAlign = 'right'; ctx.fillStyle = color;
-  ctx.fillText(value, PANEL_X + PANEL_W - 14, y);
+function card(ctx, x, y, w, h, fill = CREAM, r = 10) {
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 12; ctx.shadowOffsetY = 5;
+  ctx.fillStyle = fill; rr(ctx, x, y, w, h, r); ctx.fill();
+  ctx.restore();
+  ctx.strokeStyle = INK; ctx.lineWidth = 2; rr(ctx, x, y, w, h, r); ctx.stroke();
+}
+function head(ctx, text, x, y, px, fill, align = 'center') {
+  ctx.font = '900 ' + px + 'px ' + F;
+  ctx.textAlign = align; ctx.textBaseline = 'alphabetic';
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.4)'; ctx.shadowOffsetY = Math.max(2, px * 0.06); ctx.shadowBlur = 0;
+  ctx.lineJoin = 'round'; ctx.strokeStyle = INK; ctx.lineWidth = Math.max(2, px / 9);
+  ctx.strokeText(text, x, y);
+  ctx.fillStyle = fill; ctx.fillText(text, x, y);
+  ctx.restore();
   ctx.textAlign = 'left';
 }
-function wrapText(ctx, text, x, y, w, lh) {
+function txt(ctx, text, x, y, px, fill, weight = 700, align = 'left') {
+  ctx.font = weight + ' ' + px + 'px ' + F;
+  ctx.textAlign = align; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = fill;
+  ctx.fillText(text, x, y);
+  ctx.textAlign = 'left';
+}
+function wrap(ctx, text, x, y, w, px, lh, fill, weight = 700, align = 'left') {
+  ctx.font = weight + ' ' + px + 'px ' + F;
+  const ax = align === 'center' ? x + w / 2 : x;
   const words = text.split(' ');
   let cur = '', yy = y;
   for (const word of words) {
-    if (ctx.measureText(cur + ' ' + word).width > w && cur) { ctx.fillText(cur, x, yy); yy += lh; cur = word; }
+    if (ctx.measureText(cur + ' ' + word).width > w && cur) { txt(ctx, cur, ax, yy, px, fill, weight, align); yy += lh; cur = word; }
     else cur = cur ? cur + ' ' + word : word;
   }
-  if (cur) ctx.fillText(cur, x, yy);
+  if (cur) txt(ctx, cur, ax, yy, px, fill, weight, align);
   return yy;
 }
+function fmt(n) { return Math.round(n).toLocaleString('en-US'); }
 
-export function drawGame(ctx, g, hiScore) {
+function backdrop(ctx, warm = '22,17,12') {
+  ctx.fillStyle = 'rgb(' + warm + ')';
+  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  const v = ctx.createRadialGradient(640, 370, 260, 640, 370, 920);
+  v.addColorStop(0, 'rgba(255,196,110,0.07)');
+  v.addColorStop(0.55, 'rgba(0,0,0,0)');
+  v.addColorStop(1, 'rgba(0,0,0,0.6)');
+  ctx.fillStyle = v;
+  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+}
+
+export function drawGame(ctx, g, hiScore, history = []) {
+  if (g.mode === 'menu') { backdrop(ctx); drawArsenal(ctx, g, hiScore); return; }
+  if (g.mode === 'over' || g.mode === 'win') { backdrop(ctx, '26,11,14'); drawEndScreen(ctx, g, hiScore, history); return; }
+  backdrop(ctx);
   ctx.save();
   if (g.shake > 0) ctx.translate((Math.random() - 0.5) * g.shake, (Math.random() - 0.5) * g.shake);
-  drawArena(ctx, g);
-  if (g.mode === 'menu') { drawPanelColumn(ctx, g, hiScore); drawMenu(ctx, g); ctx.restore(); return; }
+  drawBoard(ctx, g);
   drawEntities(ctx, g);
-  drawPanelColumn(ctx, g, hiScore);
+  drawPanelColumn(ctx, g);
   drawHud(ctx, g, hiScore);
+  drawFeed(ctx, g);
+  drawThreat(ctx, g);
   if (g.bannerT > 0 && g.mode === 'play') drawWaveBanner(ctx, g);
-  if (g.mode === 'waveclear') drawCenterNote(ctx, 'WAVE CLEAR', 'next wave inbound', GREEN);
-  if (g.mode === 'over') drawGameOver(ctx, g);
-  if (g.mode === 'win') drawVictory(ctx, g);
+  if (g.mode === 'waveclear') drawCenterNote(ctx, g);
   ctx.restore();
 }
 
-function drawArena(ctx, g) {
-  const grad = ctx.createLinearGradient(0, 0, 0, VIEW_H);
-  grad.addColorStop(0, '#04060f'); grad.addColorStop(0.6, '#071022'); grad.addColorStop(1, '#0a1430');
+// ---------------------------------------------------------------- board
+function drawBoard(ctx, g) {
+  // the arena as a physical board: soft shadow, slate face, cream rim
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 22; ctx.shadowOffsetY = 10;
+  ctx.fillStyle = '#101a38';
+  rr(ctx, ARENA_X - 6, 62, ARENA_W + 12, VIEW_H - 68, 14); ctx.fill();
+  ctx.restore();
+  const grad = ctx.createLinearGradient(0, 62, 0, VIEW_H);
+  grad.addColorStop(0, '#1a2650'); grad.addColorStop(0.6, '#131f42'); grad.addColorStop(1, '#0d1734');
   ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-  // starfield, scrolling with game time
+  rr(ctx, ARENA_X - 6, 62, ARENA_W + 12, VIEW_H - 68, 14); ctx.fill();
+  ctx.save();
+  rr(ctx, ARENA_X - 6, 62, ARENA_W + 12, VIEW_H - 68, 14); ctx.clip();
   for (const s of STARS) {
-    const y = (s.y + g.time * 26 * s.z) % VIEW_H;
-    ctx.fillStyle = `rgba(180,210,255,${0.25 + s.z * 0.5})`;
+    const y = 62 + ((s.y + g.time * 26 * s.z) % (VIEW_H - 62));
+    ctx.fillStyle = 'rgba(180,210,255,' + (0.25 + s.z * 0.5) + ')';
     ctx.fillRect(s.x, y, s.r, s.r * 2.2);
   }
-  // arena frame + lane grid
-  ctx.strokeStyle = 'rgba(245,197,66,0.55)'; ctx.lineWidth = 2;
-  ctx.strokeRect(ARENA_X, HUD_H + 6, ARENA_W, VIEW_H - HUD_H - 12);
   ctx.strokeStyle = 'rgba(55,230,255,0.07)'; ctx.lineWidth = 1;
   for (let i = 1; i < 6; i++) {
     const x = ARENA_X + (ARENA_W / 6) * i;
-    ctx.beginPath(); ctx.moveTo(x, HUD_H + 6); ctx.lineTo(x, VIEW_H - 6); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x, 62); ctx.lineTo(x, VIEW_H); ctx.stroke();
   }
   for (let i = 1; i < 5; i++) {
-    const y = HUD_H + 6 + ((VIEW_H - HUD_H - 12) / 5) * i;
+    const y = 62 + ((VIEW_H - 62) / 5) * i;
     ctx.beginPath(); ctx.moveTo(ARENA_X, y); ctx.lineTo(ARENA_R, y); ctx.stroke();
   }
-  // danger line at the floor
-  ctx.fillStyle = 'rgba(255,71,87,0.16)';
+  ctx.fillStyle = 'rgba(217,35,35,0.2)';
   ctx.fillRect(ARENA_X, VIEW_H - 34, ARENA_W, 3);
+  ctx.restore();
+  ctx.strokeStyle = CREAM; ctx.lineWidth = 4;
+  rr(ctx, ARENA_X - 6, 62, ARENA_W + 12, VIEW_H - 68, 14); ctx.stroke();
+  ctx.strokeStyle = 'rgba(29,21,8,0.5)'; ctx.lineWidth = 1.5;
+  rr(ctx, ARENA_X - 1, 67, ARENA_W + 2, VIEW_H - 78, 10); ctx.stroke();
+}
+
+function shadowOf(ctx, x, y, r) {
+  ctx.fillStyle = 'rgba(2,5,14,0.42)';
+  ctx.beginPath(); ctx.ellipse(x, y + r * 0.92, r * 0.98, r * 0.32, 0, 0, Math.PI * 2); ctx.fill();
+}
+
+function drawTelegraphs(ctx, g) {
+  const s = g.ship;
+  if (s.dead || g.mode !== 'play') return;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,64,64,0.75)'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+  ctx.setLineDash([1, 9]);
+  const aim = (x, y) => { ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(s.x, s.y); ctx.stroke(); };
+  for (const e of g.enemies) {
+    if ((e.type === 'GUNNER' || e.type === 'JUGGERNAUT') && e.fireT < 0.55 && e.y < s.y - 30) aim(e.x, e.y + e.radius);
+    if (e.type === 'DIVER' && e.state === 'fight' && Math.abs(e.x - s.x) < 30 && e.y < s.y - 120) {
+      ctx.beginPath(); ctx.moveTo(e.x, e.y + e.radius);
+      ctx.lineTo(e.x + (s.x - e.x) * 1.4, e.y + 330); ctx.stroke();
+    }
+  }
+  if (g.boss && g.boss.intentT !== undefined && g.boss.intentT < 0.6) {
+    for (const tx of g.boss.turretX) aim(g.boss.x + tx, g.boss.y + 52);
+  }
+  ctx.restore();
 }
 
 function drawEntities(ctx, g) {
+  for (const p of g.powerups) shadowOf(ctx, p.x, p.y, 13);
+  for (const e of g.enemies) shadowOf(ctx, e.x, e.y, e.radius);
+  if (g.boss) shadowOf(ctx, g.boss.x, g.boss.y, g.boss.radius);
+  if (!g.ship.dead) shadowOf(ctx, g.ship.x, g.ship.y, SHIP.radius);
+  drawTelegraphs(ctx, g);
   for (const p of g.powerups) drawPowerup(ctx, p, g.time);
   for (const e of g.enemies) drawEnemy(ctx, e, g.time);
   if (g.boss) drawBoss(ctx, g.boss, g.time);
-  // enemy bullets: hot magenta orbs
   for (const b of g.eBullets) {
     ctx.save();
     ctx.shadowColor = '#ff2e88'; ctx.shadowBlur = 10;
@@ -111,7 +207,6 @@ function drawEntities(ctx, g) {
     ctx.beginPath(); ctx.arc(b.x, b.y, 1.6, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
   }
-  // player bullets
   for (const b of g.pBullets) {
     ctx.save();
     ctx.shadowColor = b.color; ctx.shadowBlur = 9;
@@ -119,7 +214,6 @@ function drawEntities(ctx, g) {
     ctx.fillRect(b.x - b.r / 2, b.y - b.r * 2.4, b.r, b.r * 4);
     ctx.restore();
   }
-  // ship + engine flame
   const s = g.ship;
   if (!s.dead) {
     const flick = 10 + Math.sin(g.time * 40) * 4;
@@ -129,294 +223,493 @@ function drawEntities(ctx, g) {
     ctx.closePath(); ctx.fill();
     if (s.shieldT <= 0 || Math.floor(g.time * 10) % 2 === 0) drawShip(ctx, s.x, s.y, SHIP.radius, s.shield, s.tilt);
   }
-  // particles + floaters
   for (const p of g.parts) {
     ctx.globalAlpha = 1 - p.t / p.life;
     ctx.fillStyle = p.color;
     ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
   }
   ctx.globalAlpha = 1;
-  ctx.font = 'bold 16px "Arial Narrow", Arial, sans-serif';
-  ctx.textAlign = 'center';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
   for (const f of g.floaters) {
     ctx.globalAlpha = 1 - f.t / 0.9;
-    ctx.fillStyle = f.color;
-    ctx.fillText(f.text, f.x, f.y);
+    if (f.badge) {
+      ctx.fillStyle = '#14100c';
+      ctx.beginPath(); ctx.arc(f.x, f.y - 5, 16, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = GOLD; ctx.lineWidth = 2.5; ctx.stroke();
+      ctx.font = '900 15px ' + F; ctx.fillStyle = GOLD;
+      ctx.fillText(f.text, f.x, f.y + 1);
+    } else {
+      ctx.font = '700 16px ' + F;
+      ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(10,10,20,0.65)'; ctx.lineWidth = 3;
+      ctx.strokeText(f.text, f.x, f.y);
+      ctx.fillStyle = f.color;
+      ctx.fillText(f.text, f.x, f.y);
+    }
   }
   ctx.globalAlpha = 1;
+  ctx.textAlign = 'left';
+}
+
+// ------------------------------------------------------------------- HUD
+function waveTotal(g) {
+  return g.waveDef().groups.reduce((a, gr) => a + gr[1], 0) + (g.waveDef().boss ? 1 : 0);
 }
 
 function drawHud(ctx, g, hiScore) {
-  // top bar: SCORE left-of-centre, WAVE centre, HI-SCORE right of arena
-  ctx.fillStyle = NAVY2;
-  ctx.fillRect(0, 0, VIEW_W, HUD_H);
-  ctx.fillStyle = GOLD; ctx.fillRect(0, HUD_H - 2, VIEW_W, 2);
-  ctx.textBaseline = 'alphabetic';
-  ctx.font = 'bold 15px "Arial Narrow", Arial, sans-serif';
-  ctx.fillStyle = DIM; ctx.textAlign = 'left';
-  ctx.fillText('SCORE', ARENA_X + 6, 24);
-  ctx.fillText('HI-SCORE', ARENA_X + 250, 24);
-  ctx.fillText('WAVE', ARENA_X + 470, 24);
-  ctx.font = 'bold 30px "Arial Narrow", Arial, sans-serif';
-  ctx.fillStyle = WHITE;
-  ctx.fillText(String(g.score).padStart(7, '0'), ARENA_X + 6, 54);
-  ctx.fillStyle = GOLD;
-  ctx.fillText(String(Math.max(hiScore, g.score)).padStart(7, '0'), ARENA_X + 250, 54);
-  ctx.fillStyle = WHITE;
-  ctx.fillText(g.waveNumber() + ' / ' + TOTAL_WAVES, ARENA_X + 470, 54);
-  ctx.font = 'bold 17px "Arial Narrow", Arial, sans-serif';
-  ctx.fillStyle = CYAN; ctx.textAlign = 'right';
-  ctx.fillText(g.waveDef().name, ARENA_R - 6, 38);
-  ctx.textAlign = 'left';
-  // lives + credits in the bottom-left corner of the arena
-  const ly = VIEW_H - 18;
-  ctx.font = 'bold 14px "Arial Narrow", Arial, sans-serif';
-  ctx.fillStyle = DIM;
-  ctx.fillText('LIVES', ARENA_X + 6, ly - 14);
-  for (let i = 0; i < Math.max(0, g.lives); i++) {
-    ctx.fillStyle = CYAN;
-    const x = ARENA_X + 16 + i * 24, y = ly;
-    ctx.beginPath(); ctx.moveTo(x, y - 8); ctx.lineTo(x + 6, y + 5); ctx.lineTo(x, y + 1); ctx.lineTo(x - 6, y + 5); ctx.closePath(); ctx.fill();
+  // LIVES card, top-left over the board rim
+  card(ctx, ARENA_X, 10, 196, 54);
+  txt(ctx, 'LIVES', ARENA_X + 14, 45, 16, INK, 900);
+  for (let i = 0; i < Math.max(0, Math.min(6, g.lives)); i++) {
+    drawShip(ctx, ARENA_X + 78 + i * 19, 38, 8, false, 0);
   }
-  ctx.fillStyle = DIM;
-  ctx.fillText('CREDITS ' + g.credits, ARENA_X + 190, ly);
-  ctx.fillStyle = g.combo > 1 ? GOLD : DIM;
-  ctx.fillText('COMBO x' + g.combo, ARENA_X + 300, ly);
-  if (g.rapidT > 0) { ctx.fillStyle = CYAN; ctx.fillText('RAPID ' + Math.ceil(g.rapidT) + 's', ARENA_X + 420, ly); }
+  if (g.lives > 6) txt(ctx, '+' + (g.lives - 6), ARENA_X + 78 + 6 * 19 + 2, 45, 14, INK, 900);
+  // SCORE card, centre
+  card(ctx, 302, 6, 300, 68, CREAM_HI);
+  txt(ctx, 'S C O R E', 452, 24, 11, LABEL, 900, 'center');
+  txt(ctx, String(g.score).padStart(7, '0'), 452, 52, 29, INK, 900, 'center');
+  txt(ctx, 'BEST ' + fmt(Math.max(hiScore, g.score)), 452, 68, 11, GOLD_DARK, 900, 'center');
+  // combo pill under the score card
+  const comboTxt = g.combo >= SCORE.comboMax
+    ? 'COMBO x' + g.combo + ' - MAX CHAIN'
+    : 'COMBO x' + g.combo + (g.combo > 1 ? ' - NEXT x' + (g.combo + 1) + ' IN ' + (3 - (g.stats.kills % 3)) + ' KILLS' : ' - CHAIN KILLS TO RAISE IT');
+  ctx.font = '900 14px ' + F;
+  const pw = ctx.measureText(comboTxt).width + 30;
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.4)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 3;
+  ctx.fillStyle = TEAL; rr(ctx, 452 - pw / 2, 82, pw, 26, 13); ctx.fill();
+  ctx.restore();
+  txt(ctx, comboTxt, 452, 100, 14, '#ffffff', 900, 'center');
+  // WAVE card, top-right over the panel
+  card(ctx, PANEL_X, 10, PANEL_W, 54);
+  txt(ctx, 'WAVE ' + g.waveNumber() + ' / ' + TOTAL_WAVES, PANEL_X + 14, 34, 20, INK, 900);
+  txt(ctx, g.waveDef().name, PANEL_X + PANEL_W - 14, 34, 13, TEAL, 900, 'right');
+  const frac = Math.max(0, Math.min(1, 1 - g.enemiesLeft() / Math.max(1, waveTotal(g))));
+  ctx.fillStyle = '#dccda6'; rr(ctx, PANEL_X + 14, 44, PANEL_W - 28, 7, 3.5); ctx.fill();
+  ctx.fillStyle = TEAL; if (frac > 0) { rr(ctx, PANEL_X + 14, 44, (PANEL_W - 28) * frac, 7, 3.5); ctx.fill(); }
+  // bottom-left chips on the board: credits + live weapon
+  card(ctx, ARENA_X + 12, VIEW_H - 46, 118, 32, CREAM, 8);
+  txt(ctx, 'CREDITS ' + g.credits, ARENA_X + 24, VIEW_H - 25, 14, INK, 900);
+  card(ctx, ARENA_X + 140, VIEW_H - 46, 252, 32, CREAM, 8);
+  txt(ctx, WEAPONS[g.weapon].name, ARENA_X + 152, VIEW_H - 25, 14, WEAPON_INK[g.weapon], 900);
+  if (g.weaponT > 0) txt(ctx, Math.ceil(g.weaponT) + 's', ARENA_X + 380, VIEW_H - 25, 14, INK, 900, 'right');
+  if (g.rapidT > 0) txt(ctx, 'RAPID ' + Math.ceil(g.rapidT) + 's', ARENA_X + 404, VIEW_H - 25, 14, TEAL, 900);
 }
 
-function drawPanelColumn(ctx, g, hiScore) {
-  const x = PANEL_X;
-  // MISSION panel
-  panel(ctx, x, HUD_H + 6, PANEL_W, 118, 'MISSION');
-  ctx.font = 'bold 16px "Arial Narrow", Arial, sans-serif';
-  ctx.fillStyle = WHITE;
-  const endY = wrapText(ctx, 'CLEAR ALL 10 WAVES AND SAVE THE GRID', x + 14, HUD_H + 66, PANEL_W - 28, 19);
-  ctx.font = 'bold 14px "Arial Narrow", Arial, sans-serif';
-  ctx.fillStyle = DIM;
-  ctx.fillText('BOSS AT WAVE 5 AND WAVE 10', x + 14, endY + 22);
-  // WAVE MANIFEST panel
-  const my = HUD_H + 134;
-  panel(ctx, x, my, PANEL_W, 196, 'WAVE ' + g.waveNumber() + ' MANIFEST');
+function drawFeed(ctx, g) {
+  const e = g.scoreFeed[g.scoreFeed.length - 1];
+  if (!e) return;
+  const age = g.time - e.born;
+  if (age < 0 || age > 1.6) return;
+  const cx = ARENA_X + ARENA_W / 2;
+  ctx.save();
+  ctx.globalAlpha = age > 1.2 ? Math.max(0, 1 - (age - 1.2) / 0.4) : 1;
+  if (e.head) head(ctx, e.head, cx, 152, 30, e.color || YELLOW);
+  if (e.math) {
+    ctx.font = '900 22px ' + F; ctx.textAlign = 'center';
+    ctx.lineJoin = 'round'; ctx.strokeStyle = INK; ctx.lineWidth = 4;
+    ctx.strokeText(e.math, cx, e.head ? 182 : 152);
+    ctx.fillStyle = '#ffffff'; ctx.fillText(e.math, cx, e.head ? 182 : 152);
+    ctx.textAlign = 'left';
+  }
+  ctx.restore();
+}
+
+function nearestThreat(g) {
+  if (g.mode !== 'play' || g.ship.dead) return null;
+  const s = g.ship;
+  let best = null;
+  const consider = (name, what, eta) => { if (eta >= 0 && (!best || eta < best.eta)) best = { name, what, eta }; };
+  if (g.boss) consider(g.boss.def.name, g.boss.intent || 'AIMED VOLLEY', g.boss.intentT !== undefined ? g.boss.intentT : 9);
+  for (const e of g.enemies) {
+    const d = Math.hypot(e.x - s.x, e.y - s.y);
+    if ((e.type === 'GUNNER' || e.type === 'JUGGERNAUT') && e.y < s.y - 40) consider(e.def.name, 'FIRES', e.fireT);
+    if (e.type === 'DIVER' && e.state === 'dive') consider('DIVER', 'DIVING', 0.1);
+    else if (e.type === 'DIVER' && e.state === 'fight' && Math.abs(e.x - s.x) < 30 && e.y < s.y - 120) consider('DIVER', 'LOCKS ON', 0.6);
+    if (d < 300) consider(e.def.name, 'RAMS YOU', d / (e.def.speed + 130));
+  }
+  return best && best.eta <= 2.5 ? best : null;
+}
+
+function drawThreat(ctx, g) {
+  const t = nearestThreat(g);
+  if (!t) return;
+  const label = t.eta < 0.25
+    ? 'NEAREST: ' + t.name + ' - ' + t.what + ' NOW'
+    : 'NEAREST: ' + t.name + ' - ' + t.what + ' IN ' + t.eta.toFixed(1) + ' S';
+  ctx.font = '900 14px ' + F;
+  const w = ctx.measureText(label).width + 26;
+  ctx.save();
+  if (t.eta < 0.5) ctx.globalAlpha = 0.82 + 0.18 * Math.sin(g.time * 18);
+  ctx.shadowColor = 'rgba(0,0,0,0.4)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 3;
+  ctx.fillStyle = RED; rr(ctx, ARENA_R - 12 - w, VIEW_H - 46, w, 32, 8); ctx.fill();
+  ctx.restore();
+  txt(ctx, label, ARENA_R - 12 - w + 13, VIEW_H - 25, 14, '#ffffff', 900);
+}
+
+// ------------------------------------------------------------- panel column
+function cardTitle(ctx, x, y, w, title, color = INK) {
+  txt(ctx, title, x + 14, y + 25, 15, color, 900);
+  ctx.fillStyle = TEAL; ctx.fillRect(x + 14, y + 31, w - 28, 3);
+}
+function row(ctx, x, w, y, label, value, valueColor = INK, labelColor = LABEL) {
+  txt(ctx, label, x + 14, y, 14, labelColor, 700);
+  txt(ctx, value, x + w - 14, y, 15, valueColor, 900, 'right');
+}
+
+function drawPanelColumn(ctx, g) {
+  const x = PANEL_X, w = PANEL_W;
+  // MISSION
+  card(ctx, x, 76, w, 102);
+  cardTitle(ctx, x, 76, w, 'MISSION');
+  const endY = wrap(ctx, 'CLEAR ALL 10 WAVES AND SAVE THE GRID', x + 14, 76 + 56, w - 28, 15, 18, INK, 700);
+  txt(ctx, 'BOSS AT WAVE 5 AND WAVE 10', x + 14, endY + 20, 13, LABEL, 700);
+  const ms = medalSummary(g.medals);
+  txt(ctx, 'MEDALS ' + ms.total + ' OF ' + MEDALS.length + '  ·  B ' + ms.bronze + ' · S ' + ms.silver + ' · G ' + ms.gold, x + 14, endY + 40, 13, GOLD_DARK, 900);
+  // MANIFEST
+  const my = 188;
+  card(ctx, x, my, w, 190);
+  cardTitle(ctx, x, my, w, 'WAVE ' + g.waveNumber() + ' MANIFEST');
   let yy = my + 58;
   const tally = {};
   for (const [type, count] of g.waveDef().groups) tally[type] = (tally[type] || 0) + count;
   for (const [type, count] of Object.entries(tally)) {
-    line(ctx, x + 14, yy, ENEMIES[type].name + ' x' + count, ENEMIES[type].points + ' PTS', ENEMIES[type].color);
+    ctx.fillStyle = ENEMIES[type].color;
+    rr(ctx, x + 14, yy - 10, 10, 10, 2); ctx.fill();
+    txt(ctx, ENEMIES[type].name + ' x' + count, x + 32, yy, 14, LABEL, 700);
+    txt(ctx, ENEMIES[type].points + ' PTS', x + w - 14, yy, 15, INK, 900, 'right');
     yy += 22;
   }
   if (g.waveDef().boss) {
-    const bd = g.boss ? g.boss.def : null;
-    line(ctx, x + 14, yy, 'BOSS', bd ? bd.name : '', RED);
+    txt(ctx, 'BOSS', x + 14, yy, 14, RED_DARK, 900);
+    txt(ctx, g.boss ? g.boss.def.name : '', x + w - 14, yy, 15, RED_DARK, 900, 'right');
     yy += 22;
   }
-  line(ctx, x + 14, yy + 6, 'HOSTILES LEFT', String(g.enemiesLeft()), WHITE);
-  line(ctx, x + 14, yy + 28, 'WAVE BONUS', (SCORE.waveClearPerWave * g.waveNumber()) + ' PTS', GREEN);
-  // BOSS panel or WEAPON panel
-  const by = my + 206;
+  row(ctx, x, w, yy + 4, 'HOSTILES LEFT', String(g.enemiesLeft()));
+  row(ctx, x, w, yy + 27, 'WAVE BONUS', (SCORE.waveClearPerWave * g.waveNumber()) + ' PTS', GREEN_DARK);
+  // BOSS or WEAPONS
+  const by = 388;
   if (g.boss) {
-    panel(ctx, x, by, PANEL_W, 168, 'BOSS: ' + g.boss.def.name);
+    card(ctx, x, by, w, 172);
+    cardTitle(ctx, x, by, w, 'BOSS: ' + g.boss.def.name, RED_DARK);
     const frac = Math.max(0, g.boss.hp / g.boss.maxHp);
-    ctx.fillStyle = 'rgba(255,255,255,0.12)';
-    ctx.fillRect(x + 14, by + 44, PANEL_W - 28, 16);
-    ctx.fillStyle = RED;
-    ctx.fillRect(x + 14, by + 44, (PANEL_W - 28) * frac, 16);
-    ctx.font = 'bold 15px "Arial Narrow", Arial, sans-serif';
-    ctx.fillStyle = WHITE;
-    ctx.fillText('HULL ' + Math.max(0, g.boss.hp) + ' / ' + g.boss.maxHp, x + 14, by + 82);
-    ctx.fillStyle = RED;
-    ctx.fillText('INTENT: ' + g.boss.intent + ' ' + (g.boss.intentT !== undefined ? g.boss.intentT.toFixed(1) + 's' : ''), x + 14, by + 106);
-    ctx.fillStyle = DIM;
-    ctx.fillText(g.boss.def.desc, x + 14, by + 128);
+    ctx.fillStyle = '#e0d0a8'; rr(ctx, x + 14, by + 46, w - 28, 16, 4); ctx.fill();
+    ctx.fillStyle = RED; if (frac > 0) { rr(ctx, x + 14, by + 46, (w - 28) * frac, 16, 4); ctx.fill(); }
+    txt(ctx, 'HULL ' + Math.max(0, g.boss.hp) + ' / ' + g.boss.maxHp, x + 14, by + 86, 15, INK, 900);
+    txt(ctx, 'INTENT: ' + g.boss.intent + ' ' + (g.boss.intentT !== undefined ? g.boss.intentT.toFixed(1) + 's' : ''), x + 14, by + 112, 15, RED_DARK, 900);
+    wrap(ctx, g.boss.def.desc.toUpperCase(), x + 14, by + 136, w - 28, 13, 16, LABEL, 700);
   } else {
-    panel(ctx, x, by, PANEL_W, 168, 'WEAPON SYSTEMS');
-    let wy = by + 56;
-    for (const key of ['PULSE', 'SPREAD', 'LANCE']) {
-      const w = WEAPONS[key];
+    card(ctx, x, by, w, 172);
+    cardTitle(ctx, x, by, w, 'WEAPON SYSTEMS');
+    let wy = by + 58;
+    for (const key of WEAPON_ORDER) {
+      const wpn = WEAPONS[key];
       const active = g.weapon === key;
-      line(ctx, x + 14, wy, w.name, 'DMG ' + w.dmg + ' · ' + w.rate + '/s', active ? w.color : DIM, active ? WHITE : DIM);
-      wy += 24;
+      if (active) { ctx.fillStyle = 'rgba(13,138,125,0.14)'; rr(ctx, x + 8, wy - 16, w - 16, 24, 5); ctx.fill(); }
+      ctx.fillStyle = WEAPON_INK[key]; ctx.fillRect(x + 14, wy - 11, 4, 13);
+      txt(ctx, wpn.name, x + 26, wy, 14, active ? INK : LABEL, active ? 900 : 700);
+      txt(ctx, 'DMG ' + wpn.dmg + ' · ' + wpn.rate + '/s', x + w - 14, wy, 14, active ? INK : LABEL, 900, 'right');
+      wy += 26;
     }
     if (g.weaponT > 0) {
-      ctx.fillStyle = 'rgba(255,255,255,0.12)';
-      ctx.fillRect(x + 14, wy + 4, PANEL_W - 28, 8);
-      ctx.fillStyle = WEAPONS[g.weapon].color;
-      ctx.fillRect(x + 14, wy + 4, (PANEL_W - 28) * (g.weaponT / 20), 8);
+      ctx.fillStyle = '#e0d0a8'; rr(ctx, x + 14, wy + 2, w - 28, 8, 4); ctx.fill();
+      ctx.fillStyle = WEAPON_INK[g.weapon]; rr(ctx, x + 14, wy + 2, (w - 28) * (g.weaponT / 20), 8, 4); ctx.fill();
     }
-    ctx.font = 'bold 14px "Arial Narrow", Arial, sans-serif';
-    ctx.fillStyle = DIM;
-    ctx.fillText('GRAZE A BULLET: +' + SCORE.grazePoints + ' PTS · COMBO TO x' + SCORE.comboMax, x + 14, by + 156);
+    txt(ctx, 'GRAZE A BULLET: +' + SCORE.grazePoints + ' PTS · COMBO TO x' + SCORE.comboMax, x + 14, by + 158, 12.5, LABEL, 700);
   }
-  // RUN panel
-  const ry = by + 178;
-  panel(ctx, x, ry, PANEL_W, VIEW_H - ry - 6, 'RUN RECORD');
-  let ryy = ry + 56;
-  line(ctx, x + 14, ryy, 'KILLS', String(g.stats.kills)); ryy += 23;
-  line(ctx, x + 14, ryy, 'ACCURACY', g.stats.shots ? Math.min(100, Math.round((g.stats.hits / g.stats.shots) * 100)) + '%' : '—'); ryy += 23;
-  line(ctx, x + 14, ryy, 'GRAZES', String(g.stats.grazes), CYAN); ryy += 23;
-  line(ctx, x + 14, ryy, 'BEST COMBO', 'x' + g.bestCombo, GOLD); ryy += 23;
-  line(ctx, x + 14, ryy, 'WAVES CLEARED', g.stats.wavesCleared + ' / ' + TOTAL_WAVES, GREEN);
+  // RUN RECORD
+  const ry = 570;
+  card(ctx, x, ry, w, VIEW_H - ry - 6);
+  cardTitle(ctx, x, ry, w, 'RUN RECORD');
+  let ryy = ry + 58;
+  row(ctx, x, w, ryy, 'KILLS', String(g.stats.kills)); ryy += 24;
+  row(ctx, x, w, ryy, 'ACCURACY', g.stats.shots ? Math.min(100, Math.round((g.stats.hits / g.stats.shots) * 100)) + '%' : '-'); ryy += 24;
+  row(ctx, x, w, ryy, 'GRAZES', String(g.stats.grazes), TEAL); ryy += 24;
+  row(ctx, x, w, ryy, 'BEST COMBO', 'x' + g.bestCombo, GOLD_DARK); ryy += 24;
+  row(ctx, x, w, ryy, 'WAVES CLEARED', g.stats.wavesCleared + ' / ' + TOTAL_WAVES, GREEN_DARK); ryy += 24;
+  row(ctx, x, w, ryy, 'MEDALS', ms.total + ' / ' + MEDALS.length, GOLD_DARK);
 }
 
 function drawWaveBanner(ctx, g) {
   const cx = ARENA_X + ARENA_W / 2;
   ctx.save();
   ctx.globalAlpha = Math.min(1, g.bannerT);
-  ctx.fillStyle = 'rgba(10,17,40,0.82)';
-  ctx.fillRect(ARENA_X + 90, 268, ARENA_W - 180, 104);
-  ctx.strokeStyle = GOLD; ctx.lineWidth = 2;
-  ctx.strokeRect(ARENA_X + 91, 269, ARENA_W - 182, 102);
-  ctx.textAlign = 'center';
-  ctx.fillStyle = GOLD;
-  ctx.font = 'bold 44px "Arial Narrow", Arial, sans-serif';
-  ctx.fillText('WAVE ' + g.waveNumber(), cx, 318);
-  ctx.fillStyle = WHITE;
-  ctx.font = 'bold 20px "Arial Narrow", Arial, sans-serif';
-  ctx.fillText(g.waveDef().name, cx, 348);
+  card(ctx, ARENA_X + 150, 262, ARENA_W - 300, 108);
+  head(ctx, 'WAVE ' + g.waveNumber(), cx, 318, 42, INK);
+  txt(ctx, g.waveDef().name, cx, 348, 19, TEAL, 900, 'center');
   ctx.restore();
-  ctx.textAlign = 'left';
 }
 
-function drawCenterNote(ctx, big, small, color) {
+function drawCenterNote(ctx, g) {
   const cx = ARENA_X + ARENA_W / 2;
-  ctx.fillStyle = 'rgba(10,17,40,0.8)';
-  ctx.fillRect(ARENA_X + 140, 300, ARENA_W - 280, 92);
-  ctx.strokeStyle = color; ctx.lineWidth = 2;
-  ctx.strokeRect(ARENA_X + 141, 301, ARENA_W - 282, 90);
-  ctx.textAlign = 'center';
-  ctx.fillStyle = color;
-  ctx.font = 'bold 38px "Arial Narrow", Arial, sans-serif';
-  ctx.fillText(big, cx, 344);
-  ctx.fillStyle = WHITE;
-  ctx.font = 'bold 16px "Arial Narrow", Arial, sans-serif';
-  ctx.fillText(small, cx, 370);
-  ctx.textAlign = 'left';
+  card(ctx, ARENA_X + 190, 296, ARENA_W - 380, 96);
+  head(ctx, 'WAVE CLEAR', cx, 344, 36, GREEN_DARK);
+  txt(ctx, 'NEXT WAVE INBOUND', cx, 370, 15, LABEL, 900, 'center');
 }
 
-function statsBlock(ctx, g, cx, y) {
-  const rows = [
-    ['FINAL SCORE', String(g.score).padStart(7, '0'), GOLD],
-    ['WAVE REACHED', g.waveNumber() + ' / ' + TOTAL_WAVES, WHITE],
-    ['KILLS', String(g.stats.kills), WHITE],
-    ['ACCURACY', (g.stats.shots ? Math.min(100, Math.round((g.stats.hits / g.stats.shots) * 100)) : 0) + '%', WHITE],
-    ['BEST COMBO', 'x' + g.bestCombo, GOLD],
-    ['GRAZES', String(g.stats.grazes), CYAN],
-    ['WAVES CLEARED', String(g.stats.wavesCleared), GREEN],
+// ------------------------------------------------------- the ARSENAL (menu)
+function drawArsenal(ctx, g, hiScore) {
+  head(ctx, 'NEON VANGUARD', 30, 62, 52, YELLOW, 'left');
+  txt(ctx, '10-WAVE ARCADE DEFENCE - ONE SHIP, ONE GRID, NO QUARTER', 32, 90, 15, TEAL_BRIGHT, 900);
+  card(ctx, 1032, 22, 218, 46, CREAM_HI);
+  txt(ctx, 'BEST ' + fmt(Math.max(hiScore, g.score)), 1141, 52, 19, INK, 900, 'center');
+  // stat tiles: black slabs, gold numerals
+  const tiles = [
+    [TOTAL_WAVES, 'WAVES'], [TOTAL_ENEMIES, 'HOSTILES'], [ENEMY_ORDER.length, 'HOSTILE TYPES'],
+    [WEAPON_ORDER.length, 'WEAPONS'], [Object.keys(POWERUPS).length, 'POWER-UPS'],
+    [Object.keys(BOSSES).length, 'BOSSES'], [MEDALS.length, 'MEDALS'],
   ];
-  ctx.font = 'bold 19px "Arial Narrow", Arial, sans-serif';
-  for (const [label, value, color] of rows) {
-    ctx.textAlign = 'right'; ctx.fillStyle = DIM;
-    ctx.fillText(label, cx - 16, y);
-    ctx.textAlign = 'left'; ctx.fillStyle = color;
-    ctx.fillText(value, cx + 16, y);
-    y += 30;
-  }
-  ctx.textAlign = 'left';
-  return y;
-}
-
-function drawGameOver(ctx, g) {
-  ctx.fillStyle = 'rgba(4,6,15,0.78)';
-  ctx.fillRect(ARENA_X, HUD_H + 6, ARENA_W, VIEW_H - HUD_H - 12);
-  const cx = ARENA_X + ARENA_W / 2;
-  panel(ctx, cx - 250, 168, 500, 470, '');
-  ctx.textAlign = 'center';
-  ctx.fillStyle = RED;
-  ctx.font = 'bold 58px "Arial Narrow", Arial, sans-serif';
-  ctx.fillText('GAME OVER', cx, 248);
-  ctx.fillStyle = DIM;
-  ctx.font = 'bold 16px "Arial Narrow", Arial, sans-serif';
-  ctx.fillText(g.deathCause || 'SHIP LOST', cx, 276);
-  const y = statsBlock(ctx, g, cx, 330);
-  ctx.fillStyle = WHITE;
-  ctx.font = 'bold 17px "Arial Narrow", Arial, sans-serif';
-  ctx.fillText('PRESS ENTER TO PLAY AGAIN', cx, y + 26);
-  ctx.fillStyle = DIM;
-  ctx.font = 'bold 14px "Arial Narrow", Arial, sans-serif';
-  ctx.fillText('CREDITS ' + g.credits + ' · ONE COIN, ONE RUN', cx, y + 52);
-  ctx.textAlign = 'left';
-}
-
-function drawVictory(ctx, g) {
-  ctx.fillStyle = 'rgba(4,6,15,0.78)';
-  ctx.fillRect(ARENA_X, HUD_H + 6, ARENA_W, VIEW_H - HUD_H - 12);
-  const cx = ARENA_X + ARENA_W / 2;
-  panel(ctx, cx - 250, 168, 500, 470, '');
-  ctx.textAlign = 'center';
-  ctx.fillStyle = GREEN;
-  ctx.font = 'bold 54px "Arial Narrow", Arial, sans-serif';
-  ctx.fillText('GRID SAVED', cx, 248);
-  ctx.fillStyle = WHITE;
-  ctx.font = 'bold 16px "Arial Narrow", Arial, sans-serif';
-  ctx.fillText('ALL 10 WAVES CLEARED — THE VOID MOTHER FALLS', cx, 276);
-  const y = statsBlock(ctx, g, cx, 330);
-  ctx.fillStyle = GOLD;
-  ctx.font = 'bold 19px "Arial Narrow", Arial, sans-serif';
-  ctx.fillText('PRESS ENTER TO DEFEND AGAIN', cx, y + 26);
-  ctx.textAlign = 'left';
-}
-
-function drawMenu(ctx, g) {
-  // translucent shade over the arena, title + campaign board + roster
-  ctx.fillStyle = 'rgba(4,6,15,0.55)';
-  ctx.fillRect(ARENA_X, HUD_H + 6, ARENA_W, VIEW_H - HUD_H - 12);
-  const cx = ARENA_X + ARENA_W / 2;
-  ctx.textAlign = 'center';
-  ctx.shadowColor = CYAN; ctx.shadowBlur = 26;
-  ctx.fillStyle = CYAN;
-  ctx.font = 'bold 76px "Arial Narrow", Arial, sans-serif';
-  ctx.fillText('NEON VANGUARD', cx, 168);
-  ctx.shadowBlur = 0;
-  ctx.fillStyle = GOLD;
-  ctx.font = 'bold 21px "Arial Narrow", Arial, sans-serif';
-  ctx.fillText('10 WAVES · 6 HOSTILE TYPES · 2 BOSSES · ONE SHIP', cx, 202);
-  // campaign board
-  panel(ctx, ARENA_X + 26, 226, 500, 322, 'CAMPAIGN — THE GRID DEFENCE');
-  let y = 226 + 54;
-  ctx.font = 'bold 16.5px "Arial Narrow", Arial, sans-serif';
-  for (const w of WAVES) {
-    ctx.textAlign = 'left'; ctx.fillStyle = DIM;
-    ctx.fillText('WAVE ' + w.n, ARENA_X + 42, y);
-    ctx.fillStyle = w.boss ? RED : WHITE;
-    ctx.fillText(w.name, ARENA_X + 130, y);
-    ctx.textAlign = 'right'; ctx.fillStyle = DIM;
-    const count = w.groups.reduce((a, gr) => a + gr[1], 0);
-    ctx.fillText(w.boss ? 'BOSS + ' + count : count + ' HOSTILES', ARENA_X + 26 + 500 - 14, y);
-    y += 28.5;
-  }
-  ctx.textAlign = 'left';
-  // roster panel
-  panel(ctx, ARENA_X + 542, 226, 288, 322, 'HOSTILE INTEL');
-  let ry = 226 + 54;
-  for (const key of ENEMY_ORDER) {
+  const tw = (VIEW_W - 56 - 6 * 8) / 7;
+  tiles.forEach(([v, label], i) => {
+    const x = 28 + i * (tw + 8);
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 4;
+    ctx.fillStyle = '#14100c'; rr(ctx, x, 106, tw, 58, 8); ctx.fill();
+    ctx.restore();
+    ctx.strokeStyle = GOLD; ctx.lineWidth = 1.6; rr(ctx, x, 106, tw, 58, 8); ctx.stroke();
+    txt(ctx, String(v), x + tw / 2, 140, 27, GOLD, 900, 'center');
+    txt(ctx, label, x + tw / 2, 157, 10.5, CREAM, 700, 'center');
+  });
+  // campaign strip: the ten waves as chips
+  const cw = (VIEW_W - 56 - 9 * 6) / 10;
+  WAVES.forEach((wv, i) => {
+    const x = 28 + i * (cw + 6);
+    ctx.fillStyle = wv.boss ? '#4a1420' : '#232b45';
+    rr(ctx, x, 174, cw, 30, 6); ctx.fill();
+    ctx.strokeStyle = 'rgba(248,236,212,0.3)'; ctx.lineWidth = 1; rr(ctx, x, 174, cw, 30, 6); ctx.stroke();
+    txt(ctx, (i + 1) + ' ' + wv.name, x + cw / 2, 193, 10, wv.boss ? '#ff8f9d' : CREAM, 700, 'center');
+  });
+  // hostile cards
+  const ew = (VIEW_W - 56 - 5 * 10) / 6;
+  ENEMY_ORDER.forEach((key, i) => {
     const e = ENEMIES[key];
-    ctx.font = 'bold 15.5px "Arial Narrow", Arial, sans-serif';
-    ctx.fillStyle = e.color;
-    ctx.fillText(e.name, ARENA_X + 556, ry);
-    ctx.textAlign = 'right'; ctx.fillStyle = WHITE;
-    ctx.fillText(e.points + '', ARENA_X + 542 + 288 - 14, ry);
-    ctx.textAlign = 'left';
-    ctx.font = '13.5px "Arial Narrow", Arial, sans-serif';
-    ctx.fillStyle = DIM;
-    ctx.fillText(e.desc, ARENA_X + 556, ry + 15);
-    ry += 40;
+    const x = 28 + i * (ew + 10), y = 216, h = 218;
+    card(ctx, x, y, ew, h);
+    drawEnemy(ctx, { type: key, def: e, x: x + ew / 2, y: y + 56, hp: e.hp, radius: 29, t: 0, phase: 0 }, 0);
+    drawGlyph(ctx, key, x + ew - 44, y + 14);
+    txt(ctx, e.name, x + ew / 2, y + 122, 16.5, INK, 900, 'center');
+    txt(ctx, e.points + ' PTS', x + ew / 2, y + 144, 14, GOLD_DARK, 900, 'center');
+    txt(ctx, e.desc.toUpperCase(), x + ew / 2, y + 163, 10.5, LABEL, 700, 'center');
+    wrap(ctx, 'BEAT IT: ' + BEAT_IT[key], x + 10, y + 186, ew - 20, 11.5, 14, TEAL, 700, 'center');
+  });
+  // weapon + power-up cards
+  const aw = (VIEW_W - 56 - 7 * 9) / 8, ay = 446, ah = 108;
+  WEAPON_ORDER.forEach((key, i) => {
+    const wpn = WEAPONS[key];
+    const x = 28 + i * (aw + 9);
+    card(ctx, x, ay, aw, ah);
+    ctx.fillStyle = wpn.color; rr(ctx, x + 2, ay + 2, aw - 4, 7, 3); ctx.fill();
+    txt(ctx, wpn.name, x + aw / 2, ay + 34, 13, INK, 900, 'center');
+    txt(ctx, 'DMG ' + wpn.dmg + ' · ' + wpn.rate + '/s · PIERCE ' + wpn.pierce, x + aw / 2, ay + 55, 11, LABEL, 700, 'center');
+    wrap(ctx, WEAPON_TIP[key], x + 8, ay + 76, aw - 16, 11, 13.5, TEAL, 700, 'center');
+  });
+  Object.keys(POWERUPS).forEach((key, i) => {
+    const p = POWERUPS[key];
+    const x = 28 + (3 + i) * (aw + 9);
+    card(ctx, x, ay, aw, ah);
+    drawPowerup(ctx, { kind: key, def: p, x: x + aw / 2, y: ay + 26, vy: 0, t: 0 }, 0);
+    txt(ctx, p.name, x + aw / 2, ay + 58, 13, INK, 900, 'center');
+    wrap(ctx, p.desc.toUpperCase(), x + 8, ay + 78, aw - 16, 11, 13.5, TEAL, 700, 'center');
+  });
+  // the medal board
+  const my = 566, mh = 148;
+  card(ctx, 28, my, VIEW_W - 56, mh);
+  txt(ctx, 'THE MEDAL BOARD - ' + MEDALS.length + ' MEDALS, EVERY ONE EARNED INSIDE A SINGLE RUN', 42, my + 26, 15, INK, 900);
+  let lx = 830;
+  for (const tier of ['bronze', 'silver', 'gold']) {
+    ctx.fillStyle = MEDAL_TIERS[tier].color;
+    ctx.beginPath(); ctx.arc(lx, my + 19, 6, 0, Math.PI * 2); ctx.fill();
+    txt(ctx, MEDAL_TIERS[tier].name, lx + 11, my + 24, 12, LABEL, 900);
+    lx += 108;
   }
-  ctx.font = 'bold 13.5px "Arial Narrow", Arial, sans-serif';
-  ctx.fillStyle = GOLD;
-  ctx.fillText('DREADNOUGHT 5000 PTS', ARENA_X + 556, ry + 2);
-  ctx.fillText('VOID MOTHER 10000 PTS', ARENA_X + 556, ry + 20);
-  // controls + start strip
-  panel(ctx, ARENA_X + 26, 558, 804, 118, 'CONTROLS');
-  ctx.font = 'bold 16px "Arial Narrow", Arial, sans-serif';
-  ctx.fillStyle = WHITE;
-  ctx.fillText('MOVE: ARROWS / WASD / MOUSE / DRAG        FIRE: SPACE / CLICK / TOUCH', ARENA_X + 42, 558 + 58);
-  ctx.fillStyle = DIM;
-  ctx.fillText('P PAUSE · M SOUND · POWER-UPS DROP FROM WRECKS: SCATTER, LANCE, RAPID, SHIELD, 1UP', ARENA_X + 42, 558 + 84);
-  ctx.fillStyle = GREEN;
-  ctx.font = 'bold 22px "Arial Narrow", Arial, sans-serif';
-  ctx.textAlign = 'center';
-  if (Math.floor(g.time * 1.6) % 2 === 0) ctx.fillText('PRESS ENTER OR TAP TO INSERT COIN', cx, 558 + 108);
-  ctx.textAlign = 'left';
-  // HUD strip is part of the menu too: score bar + lives corner
-  drawHud(ctx, g, 0);
+  MEDALS.forEach((m, i) => {
+    const col = Math.floor(i / 8), rowI = i % 8;
+    const x = 42 + col * 402, y = my + 52 + rowI * 13.5;
+    ctx.fillStyle = MEDAL_TIERS[m.tier].color;
+    ctx.beginPath(); ctx.arc(x + 4, y - 3.5, 4.5, 0, Math.PI * 2); ctx.fill();
+    txt(ctx, (i + 1) + ' ' + m.name, x + 16, y, 11.5, INK, 900);
+    const nw = ctx.measureText((i + 1) + ' ' + m.name).width;
+    txt(ctx, '- ' + m.desc, x + 22 + nw, y, 11, LABEL, 700);
+  });
+  // controls + coin strip
+  txt(ctx, 'MOVE - ARROWS / WASD / MOUSE / DRAG      FIRE - SPACE / CLICK / TOUCH      P PAUSE · M SOUND', 640, 742, 14.5, CREAM, 700, 'center');
+  if (Math.floor(g.time * 1.6) % 2 === 0) head(ctx, 'PRESS ENTER OR TAP TO INSERT COIN', 640, 774, 19, GOLD);
+}
+
+// dotted movement-pattern glyphs for the catalogue cards
+function drawGlyph(ctx, key, x, y) {
+  ctx.save();
+  ctx.fillStyle = RED;
+  const dot = (dx, dy, r = 2.2) => { ctx.beginPath(); ctx.arc(x + dx, y + dy, r, 0, Math.PI * 2); ctx.fill(); };
+  if (key === 'DRIFTER') for (let i = 0; i < 5; i++) dot(i * 7, Math.sin(i * 1.2) * 5 + 8);
+  if (key === 'WEAVER') for (let i = 0; i < 5; i++) dot(i * 7, Math.sin(i * 1.6) * 8 + 8);
+  if (key === 'DIVER') { for (let i = 0; i < 4; i++) dot(i * 6, i * 6); dot(24, 24, 3.2); }
+  if (key === 'GUNNER') { for (let i = 0; i < 4; i++) dot(i * 8, 8); ctx.strokeStyle = RED; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(x + 30, y + 8, 5, 0, Math.PI * 2); ctx.stroke(); }
+  if (key === 'CARRIER') { dot(0, 8); dot(9, 8); dot(18, 3); dot(18, 14); dot(27, 3); dot(27, 14); }
+  if (key === 'JUGGERNAUT') for (let i = 0; i < 4; i++) dot(i * 9, 8, 3.4);
+  ctx.restore();
+}
+
+// ------------------------------------------------------------- end screen
+function drawEndScreen(ctx, g, hiScore, history) {
+  const win = g.mode === 'win';
+  const grade = gradeFor(g.score);
+  const newBest = hiScore > 0 && g.score > hiScore;
+  head(ctx, win ? 'GRID SAVED' : 'GAME OVER', 40, 94, 58, win ? GREEN : '#ffe9a8', 'left');
+  // grade medallion
+  txt(ctx, 'GRADE', 1172, 26, 13, CREAM, 900, 'center');
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 14; ctx.shadowOffsetY = 5;
+  ctx.fillStyle = GOLD; ctx.beginPath(); ctx.arc(1172, 82, 45, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+  ctx.strokeStyle = INK; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(1172, 82, 45, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = 'rgba(29,21,8,0.35)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(1172, 82, 36, 0, Math.PI * 2); ctx.stroke();
+  txt(ctx, grade, 1172, 100, 50, INK, 900, 'center');
+  if (newBest) txt(ctx, 'NEW BEST!', 1172, 152, 16, CYAN, 900, 'center');
+  // the story of the run's end
+  const story = win
+    ? 'ALL 10 WAVES CLEARED - THE VOID MOTHER FALLS - THE GRID HELD'
+    : (g.deathCause || 'SHIP LOST') + ' · WAVE ' + g.waveNumber() + ' · ' + g.deathMargin + ' HOSTILES FROM CLEAR';
+  txt(ctx, story, 42, 134, 19, YELLOW, 900);
+  // campaign progress strip
+  WAVES.forEach((wv, i) => {
+    const x = 62 + i * 129, y = 172;
+    const cleared = win || i + 1 <= g.stats.wavesCleared;
+    const diedHere = !win && i + 1 === g.waveNumber();
+    ctx.fillStyle = cleared ? GOLD : diedHere ? RED : '#3a2a2e';
+    ctx.beginPath(); ctx.arc(x, y, 13, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(248,236,212,0.4)'; ctx.lineWidth = 1.5; ctx.stroke();
+    txt(ctx, String(i + 1), x, y + 4.5, 12, cleared || diedHere ? INK : '#8d7a80', 900, 'center');
+    if (i < 9) { ctx.strokeStyle = 'rgba(248,236,212,0.25)'; ctx.beginPath(); ctx.moveTo(x + 15, y); ctx.lineTo(x + 114, y); ctx.stroke(); }
+    txt(ctx, wv.name, x, y + 30, 9.5, cleared ? CREAM : '#8d7a80', 700, 'center');
+  });
+  drawSourcePanel(ctx, g);
+  drawMomentPanel(ctx, g, win);
+  drawBestPanel(ctx, g, hiScore, history, grade);
+  // medals row
+  const ms = medalSummary(g.medals);
+  MEDALS.forEach((m, i) => {
+    const x = 48 + i * 33, y = 640;
+    const earned = g.medals.has(m.id);
+    ctx.fillStyle = earned ? MEDAL_TIERS[m.tier].color : '#2e2126';
+    ctx.beginPath(); ctx.arc(x, y, 14, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = earned ? INK : 'rgba(248,236,212,0.25)'; ctx.lineWidth = 1.6; ctx.stroke();
+    txt(ctx, String(i + 1), x, y + 4.5, 12, earned ? INK : '#7d6a72', 900, 'center');
+  });
+  head(ctx, 'MEDALS ' + ms.total + ' OF ' + MEDALS.length, 872, 636, 23, GOLD, 'left');
+  txt(ctx, 'BRONZE ' + ms.bronze + ' · SILVER ' + ms.silver + ' · GOLD ' + ms.gold, 872, 662, 14, CREAM, 700);
+  // buttons
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 4;
+  ctx.fillStyle = YELLOW; rr(ctx, 300, 692, 400, 52, 10); ctx.fill();
+  ctx.restore();
+  ctx.strokeStyle = INK; ctx.lineWidth = 2; rr(ctx, 300, 692, 400, 52, 10); ctx.stroke();
+  txt(ctx, 'PRESS ENTER - INSTANT RESTART', 500, 726, 18, INK, 900, 'center');
+  card(ctx, 716, 692, 230, 52, CREAM, 10);
+  txt(ctx, 'MENU [ESC]', 831, 726, 18, INK, 900, 'center');
+}
+
+function sourceDetail(g, key) {
+  if (key === 'PULSE' || key === 'SPREAD' || key === 'LANCE') return (g.mstats.killsByWeapon[key] || 0) + ' KILLS';
+  if (key === 'BOSS') return g.mstats.bossHits + ' HULL HITS';
+  if (key === 'GRAZE') return g.stats.grazes + ' GRAZES';
+  if (key === 'WAVE') return g.stats.wavesCleared + ' WAVES';
+  return g.mstats.powerups + ' TAKEN';
+}
+
+function drawSourcePanel(ctx, g) {
+  const x = 36, y = 214, w = 472, h = 392;
+  card(ctx, x, y, w, h);
+  txt(ctx, 'POINTS BY SOURCE', x + 16, y + 32, 17, INK, 900);
+  const acc = g.stats.shots ? Math.min(100, Math.round((g.stats.hits / g.stats.shots) * 100)) : 0;
+  txt(ctx, g.stats.kills + ' KILLS · BEST COMBO x' + g.bestCombo + ' · ' + g.stats.grazes + ' GRAZES · ' + acc + '% ACCURACY', x + 16, y + 54, 12.5, TEAL, 900);
+  // stacked bar of the ledger
+  const total = Math.max(1, g.score);
+  let bx = x + 16;
+  ctx.fillStyle = '#e0d0a8'; rr(ctx, bx, y + 66, w - 32, 14, 4); ctx.fill();
+  for (const [key, , color] of SOURCE_STYLE) {
+    const seg = (g.scoreBy[key] / total) * (w - 32);
+    if (seg > 0.5) { ctx.fillStyle = color; ctx.fillRect(bx, y + 66, seg, 14); bx += seg; }
+  }
+  let yy = y + 112;
+  for (const [key, name, color] of SOURCE_STYLE) {
+    ctx.fillStyle = color; rr(ctx, x + 16, yy - 11, 10, 10, 2); ctx.fill();
+    txt(ctx, name, x + 34, yy, 14.5, INK, 900);
+    txt(ctx, sourceDetail(g, key), x + 218, yy, 12, LABEL, 700);
+    txt(ctx, fmt(g.scoreBy[key]), x + w - 16, yy, 16, INK, 900, 'right');
+    yy += 29;
+  }
+  ctx.strokeStyle = 'rgba(29,21,8,0.3)'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(x + 16, yy + 4); ctx.lineTo(x + w - 16, yy + 4); ctx.stroke();
+  txt(ctx, 'FINAL SCORE', x + 16, yy + 38, 17, INK, 900);
+  txt(ctx, fmt(g.score), x + w - 16, yy + 40, 29, RED_DARK, 900, 'right');
+  const best = g.waveScores.reduce((a, ws) => (ws.pts > (a ? a.pts : -1) ? ws : a), null);
+  if (best) txt(ctx, 'BEST WAVE ' + best.wave + ' · ' + fmt(best.pts) + ' BANKED IN IT', x + 16, yy + 64, 12.5, TEAL, 900);
+}
+
+function drawMomentPanel(ctx, g, win) {
+  const x = 524, y = 214, w = 336, h = 392;
+  card(ctx, x, y, w, h);
+  txt(ctx, 'THE LAST MOMENT - WAVE ' + g.waveNumber(), x + 16, y + 32, 15.5, INK, 900);
+  const mx = x + 16, my = y + 46, mw = w - 32, mh = 176;
+  ctx.fillStyle = '#131f42'; rr(ctx, mx, my, mw, mh, 6); ctx.fill();
+  ctx.strokeStyle = 'rgba(29,21,8,0.6)'; ctx.lineWidth = 2; rr(ctx, mx, my, mw, mh, 6); ctx.stroke();
+  const lm = g.lastMoment;
+  if (lm) {
+    const sx = (px) => mx + ((px - ARENA_X) / ARENA_W) * mw;
+    const sy = (py) => my + ((py - HUD_H) / (VIEW_H - HUD_H)) * mh;
+    for (const b of lm.eBullets) {
+      ctx.fillStyle = '#ff5da2';
+      ctx.beginPath(); ctx.arc(sx(b.x), sy(b.y), 2.2, 0, Math.PI * 2); ctx.fill();
+    }
+    for (const e of lm.enemies) {
+      const def = ENEMIES[e.type];
+      drawEnemy(ctx, { type: e.type, def, x: sx(e.x), y: sy(e.y), hp: def.hp, radius: def.radius * 0.38, t: 0, phase: 0 }, 0);
+    }
+    if (lm.boss) {
+      ctx.fillStyle = BOSSES[lm.boss.kind].color;
+      rr(ctx, sx(lm.boss.x) - 26, sy(lm.boss.y) - 12, 52, 24, 6); ctx.fill();
+      txt(ctx, BOSSES[lm.boss.kind].name, sx(lm.boss.x), sy(lm.boss.y) + 26, 9, '#ffffff', 900, 'center');
+    }
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(sx(lm.ship.x), sy(lm.ship.y), 13, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = RED;
+    ctx.beginPath(); ctx.arc(sx(lm.ship.x), sy(lm.ship.y), 18, 0, Math.PI * 2); ctx.stroke();
+    drawShip(ctx, sx(lm.ship.x), sy(lm.ship.y), 9, false, 0);
+  }
+  txt(ctx, win ? 'THE RUN, LIFE BY LIFE' : 'WHY YOU LOST', x + 16, y + 252, 15, INK, 900);
+  let yy = y + 278;
+  if (g.deaths.length === 0) {
+    txt(ctx, 'NO LIVES LOST - THE GRID HELD', x + 16, yy, 13, LABEL, 700);
+  }
+  g.deaths.slice(-5).forEach((d, i) => {
+    txt(ctx, (i + 1) + '. WAVE ' + d.wave + ' - ' + d.cause, x + 16, yy, 12.5, LABEL, 700);
+    yy += 21;
+  });
+  const ms = medalSummary(g.medals);
+  if (ms.total > 0) {
+    const names = MEDALS.filter((m) => g.medals.has(m.id)).slice(0, 1).map((m) => m.name).join(' · ');
+    wrap(ctx, 'MEDALS: ' + names + (ms.total > 1 ? ' +' + (ms.total - 1) + ' MORE' : ''), x + 16, y + h - 16, w - 32, 12, 15, GOLD_DARK, 900);
+  }
+}
+
+function drawBestPanel(ctx, g, hiScore, history, grade) {
+  const x = 876, y = 214, w = 368, h = 392;
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 12; ctx.shadowOffsetY = 5;
+  ctx.fillStyle = '#40141f'; rr(ctx, x, y, w, h, 10); ctx.fill();
+  ctx.restore();
+  ctx.strokeStyle = CREAM; ctx.lineWidth = 2; rr(ctx, x, y, w, h, 10); ctx.stroke();
+  txt(ctx, 'BEST 10 SCORES', x + w / 2, y + 34, 17, GOLD, 900, 'center');
+  const entries = [...history.map((hst) => ({ ...hst, current: false })), { score: g.score, wave: g.waveNumber(), grade, current: true }]
+    .sort((a, b) => b.score - a.score).slice(0, 10);
+  let yy = y + 68;
+  entries.forEach((e, i) => {
+    if (e.current) { ctx.fillStyle = 'rgba(245,197,66,0.2)'; rr(ctx, x + 10, yy - 19, w - 20, 27, 5); ctx.fill(); }
+    txt(ctx, (i + 1) + '.', x + 18, yy, 14, '#c9a7ae', 700);
+    txt(ctx, fmt(e.score), x + 52, yy, 17, e.current ? GOLD : CREAM, 900);
+    txt(ctx, 'WAVE ' + e.wave, x + w - 62, yy, 12.5, '#c9a7ae', 700, 'right');
+    txt(ctx, e.grade, x + w - 18, yy, 15, GRADE_COLORS[e.grade] || CREAM, 900, 'right');
+    yy += 31;
+  });
+  if (entries.length < 3) txt(ctx, 'EVERY RUN YOU FINISH JOINS THIS TABLE', x + w / 2, y + h - 18, 11, '#c9a7ae', 700, 'center');
 }

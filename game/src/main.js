@@ -10,6 +10,7 @@ import { Input } from './input.js';
 import { SoundBank } from './audio.js';
 import { makeRandom } from './random.js';
 import { buildShot } from './shots.js';
+import { gradeFor } from './medals.js';
 import { VIEW_W, VIEW_H } from './config.js';
 
 const canvas = document.getElementById('game');
@@ -21,11 +22,12 @@ const sound = new SoundBank();
 const params = new URLSearchParams(location.search);
 const shotName = params.get('shot');
 let hiScore = 0;
+let history = [];
 
 if (shotName) {
   // Screenshot mode: build the frozen state, draw it once, flag ready.
   const g = buildShot(shotName, Number(params.get('seed') || 1), sound);
-  drawGame(ctx, g, 42500);
+  drawGame(ctx, g, 42500, g.pastRuns || []);
   document.title = 'shot-ready';
 } else {
   const input = new Input(canvas);
@@ -44,11 +46,21 @@ if (shotName) {
         g.startRun();
       }
     }
+    if (input.takePress('escape') && (g.mode === 'over' || g.mode === 'win')) {
+      hiScore = Math.max(hiScore, g.score);
+      g = new Game(makeRandom((Date.now() % 2147483647) || 1), sound);
+    }
     if (input.takePress('p')) paused = !paused;
     if (input.takePress('m')) { sound.muted = !sound.muted; }
     if (!paused) g.update(dt, input);
     else dt = 0;
-    drawGame(ctx, g, hiScore);
+    if ((g.mode === 'over' || g.mode === 'win') && !g.recorded) {
+      g.recorded = true;
+      history.push({ score: g.score, wave: g.waveNumber(), grade: gradeFor(g.score) });
+      history.sort((a, b) => b.score - a.score);
+      history = history.slice(0, 10);
+    }
+    drawGame(ctx, g, hiScore, history);
     if (paused) {
       ctx.fillStyle = 'rgba(4,6,15,0.6)';
       ctx.fillRect(0, 0, VIEW_W, VIEW_H);
