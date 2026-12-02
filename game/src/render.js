@@ -53,10 +53,184 @@ const WEAPON_INK = { PULSE: '#c2571d', SPREAD: '#96700a', LANCE: '#b35c09' };
 // The deck guns stand at the sim's own volley origins (turretX in,
 // 52 down): the muzzles on the painting are the muzzles the storm
 // fires from, so a telegraph never lies about where a shot is born.
+//
+// v7 - THE WRECKS LIVE. A portrait that only slides is a photograph,
+// so each painting is cut into horizontal bands (feathered canvases,
+// cached) and the bands sail semi-independently: the sea barely
+// stirs, the hull rides the swell, the superstructure lags behind
+// the roll, the Admiral's sails lag furthest of all - a tall ship
+// answering the water a beat late. On top of the bands ride the
+// damage states the sim's own hull fraction dictates, in three acts
+// (pristine / smoking / burning and listing), smoke or ghost-mist
+// from the stack, fires on the deck, a hunting searchlight whose
+// cone IS the volley telegraph, waterline foam and bow spray that
+// answer the patrol's true velocity - and when a wreck dies, she
+// does not vanish: she sinks, bow first, under her own foam.
 const PAINTED_BOSS = {
-  DREADNOUGHT: { img: 'barge', hullCX: 0.526, hullCY: 0.338, zoomW: 1200 },
-  VOIDMOTHER: { img: 'admiral', hullCX: 0.462, hullCY: 0.449, zoomW: 400 },
+  DREADNOUGHT: {
+    img: 'barge', hullCX: 0.526, hullCY: 0.338, zoomW: 1200,
+    rollAmp: 1.7, rollFreq: 0.9, bobAmp: 5, listMax: -4,
+    // bands in draw order (sea first, sky last): each band's top edge
+    // is covered by a later band; only its bottom edge feathers out.
+    bands: [
+      { y0: 0.68, y1: 1.00, feather: 0, rollK: 0.25, bobK: 0.3, lag: 0 },
+      { y0: 0.44, y1: 0.80, feather: 0.09, rollK: 0.85, bobK: 1.15, lag: 0.15 },
+      { y0: 0.12, y1: 0.56, feather: 0.09, rollK: 1.0, bobK: 0.9, lag: 0.35 },
+      { y0: 0.00, y1: 0.20, feather: 0.07, rollK: 0.3, bobK: 0.25, lag: 0 },
+    ],
+    stack: [0.80, 0.15], lamp: [0.815, 0.17], lampRGB: '255,190,90',
+    fires: [[0.47, 0.31], [0.63, 0.28]], waterFY: 0.615,
+    fadeTopH: 128, fadeTopA: 0.96, fadeBotH: 120,
+    smokeRGB: '196,200,204', fireRGB: '255,140,50',
+    actNames: ['UNDER WAY', 'BROADSIDE', 'BURNING LIST'],
+  },
+  VOIDMOTHER: {
+    img: 'admiral', hullCX: 0.462, hullCY: 0.449, zoomW: 560,
+    rollAmp: 2.4, rollFreq: 0.7, bobAmp: 4, listMax: 4.5,
+    bands: [
+      { y0: 0.84, y1: 1.00, feather: 0, rollK: 0.25, bobK: 0.3, lag: 0 },
+      { y0: 0.64, y1: 0.96, feather: 0.08, rollK: 0.85, bobK: 1.15, lag: 0.15 },
+      { y0: 0.44, y1: 0.78, feather: 0.10, rollK: 1.0, bobK: 1.0, lag: 0.3 },
+      { y0: 0.00, y1: 0.58, feather: 0.10, rollK: 1.35, bobK: 0.8, lag: 0.6 },
+    ],
+    stack: [0.46, 0.80], lamp: [0.545, 0.555], lampRGB: '140,255,190',
+    fires: [[0.44, 0.52], [0.58, 0.44]], waterFY: 0.88,
+    // the Admiral rides lower and smaller in the mouth: her melts
+    // are gentler, or the fades would eat the ship herself
+    fadeTopH: 88, fadeTopA: 0.60, fadeBotH: 70,
+    smokeRGB: '168,226,205', fireRGB: '140,255,190',
+    actNames: ['UNDER WAY', 'LANTERNS RAISED', 'COMING APART'],
+  },
 };
+// The three acts of a wreck, read straight off the sim's hull
+// fraction - the same thresholds the dossier's boss card prints.
+function bossAct(frac) { return frac > 0.6 ? 1 : frac > 0.3 ? 2 : 3; }
+const ACT_BANNER = {
+  DREADNOUGHT: { 2: 'THE BARGE SHOWS HER BROADSIDE', 3: 'THE BARGE BURNS - AND LISTS' },
+  VOIDMOTHER: { 2: 'THE ADMIRAL RAISES HER LANTERNS', 3: 'THE ADMIRAL COMES APART' },
+};
+
+// Feathered band canvases for one painting, built once and cached:
+// each canvas is the portrait cropped to its band, its bottom edge
+// dissolved over the feather zone so the bands composite seamlessly.
+const bandCache = new Map();
+function bossBands(pb) {
+  let entry = bandCache.get(pb.img);
+  if (entry) return entry;
+  const iw = pb.img.naturalWidth, ih = pb.img.naturalHeight;
+  const list = pb.bands.map((b) => {
+    const cv = document.createElement('canvas');
+    cv.width = iw;
+    cv.height = Math.max(2, Math.round((b.y1 - b.y0) * ih));
+    const c2 = cv.getContext('2d');
+    c2.drawImage(pb.img, 0, -Math.round(b.y0 * ih));
+    if (b.feather > 0) {
+      // the fade is a full-canvas gradient (opaque until the feather
+      // zone, dissolving at the bottom edge) - a partial-rect
+      // destination-in fill eats the whole canvas in some browsers
+      const fp = Math.min(cv.height, b.feather * ih);
+      const gr = c2.createLinearGradient(0, 0, 0, cv.height);
+      gr.addColorStop(0, 'rgba(0,0,0,1)');
+      gr.addColorStop(Math.max(0, (cv.height - fp) / cv.height), 'rgba(0,0,0,1)');
+      gr.addColorStop(1, 'rgba(0,0,0,0)');
+      c2.globalCompositeOperation = 'destination-in';
+      c2.fillStyle = gr;
+      c2.fillRect(0, 0, iw, cv.height);
+      c2.globalCompositeOperation = 'source-over';
+    }
+    return { ...b, cv };
+  });
+  entry = { list, iw, ih };
+  bandCache.set(pb.img, entry);
+  return entry;
+}
+
+// A wreck's list (permanent roll bias) from her hull fraction: it
+// steps in with Act III and deepens as she dies.
+function bossList(pb, frac) {
+  return frac < 0.3 ? pb.listMax * (0.35 + 0.65 * (0.3 - frac) / 0.3) : 0;
+}
+function bandRoll(pb, band, bt, list) {
+  return (pb.rollAmp * Math.sin(bt * pb.rollFreq - band.lag) + list) * band.rollK * Math.PI / 180;
+}
+function bandBob(pb, band, bt) {
+  return pb.bobAmp * Math.sin(bt * pb.rollFreq + 1.1 - band.lag * 0.7) * band.bobK;
+}
+
+// The live boss's display geometry: portrait placement plus the hull
+// band's own roll and bob, so overlay painters (smoke, fire, foam,
+// the hunting lamp) ride the same motion the bands sail with.
+function bossDisp(g, pb) {
+  const b = g.boss;
+  const dw = pb.zoomW, dh = dw * pb.img.naturalHeight / pb.img.naturalWidth;
+  const frac = Math.max(0, b.hp / b.maxHp);
+  const list = bossList(pb, frac);
+  const hull = pb.bands[1];
+  return {
+    dx: b.x - pb.hullCX * dw, dy: b.y - pb.hullCY * dh, dw, dh,
+    ax: b.x, ay: b.y, bt: b.t, frac, act: bossAct(frac), list,
+    roll: bandRoll(pb, hull, b.t, list), bob: bandBob(pb, hull, b.t),
+    vel: b.y >= 148 ? 66 * Math.sin(b.t * 0.55) : 0,
+  };
+}
+
+// A point on the painting (portrait fractions) carried through the
+// hull band's roll and bob into board pixels.
+function bossPoint(pb, disp, fx, fy) {
+  const px = disp.dx + fx * disp.dw, py = disp.dy + fy * disp.dh;
+  const c = Math.cos(disp.roll), s = Math.sin(disp.roll);
+  return {
+    x: disp.ax + (px - disp.ax) * c - (py - disp.ay) * s,
+    y: disp.ay + (px - disp.ax) * s + (py - disp.ay) * c + disp.bob,
+  };
+}
+
+// Draw the bands of a wreck at an anchor, each with its own roll and
+// bob; extra carries the sinking finale's added roll, drop and fade.
+function drawBossBands(ctx, pb, ax, ay, bt, frac, extra) {
+  const { list: bandList, iw, ih } = bossBands(pb);
+  const list = bossList(pb, frac) + (extra ? extra.list : 0);
+  const dw = pb.zoomW, dh = dw * ih / iw;
+  const dx = ax - pb.hullCX * dw, dy = ay - pb.hullCY * dh;
+  for (const band of bandList) {
+    const roll = bandRoll(pb, band, bt, list) + (extra ? extra.roll : 0);
+    const bob = bandBob(pb, band, bt) + (extra ? extra.drop : 0);
+    ctx.save();
+    if (extra && extra.alpha < 1) ctx.globalAlpha = extra.alpha;
+    ctx.translate(ax, ay + bob);
+    ctx.rotate(roll);
+    ctx.translate(-ax, -ay);
+    ctx.drawImage(band.cv, dx, dy + band.y0 * dh, dw, (band.y1 - band.y0) * dh);
+    ctx.restore();
+  }
+  // the act's light on the hull: Act II smokes the lamp-warmth up,
+  // Act III burns orange over the whole wreck
+  const act = bossAct(frac);
+  if (act > 1) {
+    const gr = ctx.createRadialGradient(ax, ay, 0, ax, ay, dw * 0.55);
+    gr.addColorStop(0, act === 2 ? 'rgba(255,150,60,0.10)' : 'rgba(255,90,30,0.16)');
+    gr.addColorStop(1, 'rgba(255,90,30,0)');
+    ctx.fillStyle = gr;
+    ctx.fillRect(ax - dw * 0.55, ay - dw * 0.55, dw * 1.1, dw * 1.1);
+  }
+  return { dx, dy, dw, dh };
+}
+
+// Render-side wreck memory: the last boss seen (to open her sinking
+// finale the moment the sim takes her) and the act-telegraph beat.
+let lastBossSeen = null;
+let sinkFx = null;
+let lastAct = null;
+let actBanner = null;
+// The screenshot pipeline primes the two beats it stages frozen.
+export function primeSink(kind, x, y, t0) {
+  sinkFx = { kind, x, y, bt: 2.2, t0 };
+  lastBossSeen = null;
+}
+export function primeActBanner(kind, act, t0) {
+  actBanner = { kind, act, t0 };
+  lastAct = { kind, act };
+}
 
 // The active boss's painting setup, or null when there is no boss or
 // its portrait has not decoded (the vector hull draws instead).
@@ -200,8 +374,17 @@ function endBackdrop(ctx) {
 }
 
 export function drawGame(ctx, g, hiScore, history = []) {
-  if (g.mode === 'menu') { menuBackdrop(ctx); drawCatalogue(ctx, g, hiScore); return; }
-  if (g.mode === 'over' || g.mode === 'win') { endBackdrop(ctx); drawEndScreen(ctx, g, hiScore, history); return; }
+  if (g.mode === 'menu') { lastBossSeen = null; sinkFx = null; menuBackdrop(ctx); drawCatalogue(ctx, g, hiScore); return; }
+  if (g.mode === 'over' || g.mode === 'win') { lastBossSeen = null; sinkFx = null; endBackdrop(ctx); drawEndScreen(ctx, g, hiScore, history); return; }
+  // the act watch: when a wreck crosses into Act II or III the board
+  // calls the beat out loud before her next volley cycle commits
+  if (g.boss) {
+    const a = bossAct(Math.max(0, g.boss.hp / g.boss.maxHp));
+    if (lastAct && lastAct.kind === g.boss.kind && a > lastAct.act && !actBanner) {
+      actBanner = { kind: g.boss.kind, act: a, t0: g.time };
+    }
+    lastAct = { kind: g.boss.kind, act: a };
+  } else lastAct = null;
   backdrop(ctx);
   ctx.save();
   if (g.shake > 0) ctx.translate((Math.random() - 0.5) * g.shake, (Math.random() - 0.5) * g.shake);
@@ -213,19 +396,38 @@ export function drawGame(ctx, g, hiScore, history = []) {
   drawThreat(ctx, g);
   if (g.bannerT > 0 && g.mode === 'play') drawWaveBanner(ctx, g);
   if (g.mode === 'waveclear') drawCenterNote(ctx, g);
+  drawActBanner(ctx, g);
+  ctx.restore();
+}
+
+// The act telegraph: a harbour-office card called across the mouth
+// the moment a wreck shows her next act - guns quiet, the keeper
+// reads what is coming, then it commits.
+function drawActBanner(ctx, g) {
+  if (!actBanner) return;
+  const age = g.time - actBanner.t0;
+  if (age < 0 || age > 2.3) { if (age > 2.3) actBanner = null; return; }
+  const text = ACT_BANNER[actBanner.kind] && ACT_BANNER[actBanner.kind][actBanner.act];
+  if (!text) { actBanner = null; return; }
+  const cx = ARENA_X + ARENA_W / 2;
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, age / 0.15, (2.3 - age) / 0.5);
+  card(ctx, ARENA_X + 156, 196, ARENA_W - 312, 56);
+  txt(ctx, 'ACT ' + ['I', 'II', 'III'][actBanner.act - 1], cx, 218, 11, RED_DARK, 900, 'center');
+  head(ctx, text, cx, 243, 23, INK);
   ctx.restore();
 }
 
 // Soften a boss portrait into the board's own water: its lower and
 // side edges melt into the deep teal the board is painted with, so
 // the portrait reads as the harbour itself, not a picture pasted on.
-function fadePaintingEdges(ctx, dx, dy, dw, dh) {
+function fadePaintingEdges(ctx, dx, dy, dw, dh, botH = 120) {
   const base = '10,42,51';
-  const bot = ctx.createLinearGradient(0, dy + dh - 120, 0, dy + dh);
+  const bot = ctx.createLinearGradient(0, dy + dh - botH, 0, dy + dh);
   bot.addColorStop(0, 'rgba(' + base + ',0)');
   bot.addColorStop(1, 'rgba(' + base + ',0.94)');
   ctx.fillStyle = bot;
-  ctx.fillRect(dx, dy + dh - 120, dw, 120);
+  ctx.fillRect(dx, dy + dh - botH, dw, botH);
   const left = ctx.createLinearGradient(dx, 0, dx + 80, 0);
   left.addColorStop(0, 'rgba(' + base + ',0.94)');
   left.addColorStop(1, 'rgba(' + base + ',0)');
@@ -243,16 +445,27 @@ function fadePaintingEdges(ctx, dx, dy, dw, dh) {
 // always does), so the band just under the rim dissolves into deep
 // water - the wreck comes out of the murk at the harbour mouth
 // instead of ending in a sliced straight line.
-function fadePaintingTop(ctx, dx, dw) {
-  const top = ctx.createLinearGradient(0, 62, 0, 190);
-  top.addColorStop(0, 'rgba(16,54,65,0.96)');
+function fadePaintingTop(ctx, dx, dw, h = 128, a = 0.96) {
+  const top = ctx.createLinearGradient(0, 62, 0, 62 + h);
+  top.addColorStop(0, 'rgba(16,54,65,' + a + ')');
   top.addColorStop(1, 'rgba(16,54,65,0)');
   ctx.fillStyle = top;
-  ctx.fillRect(dx, 62, dw, 128);
+  ctx.fillRect(dx, 62, dw, h);
 }
+
+const SINK_SECONDS = 3.2;
 
 // ---------------------------------------------------------------- board
 function drawBoard(ctx, g) {
+  // wreck memory: a boss under fire is remembered; the frame she
+  // leaves the sim, her sinking finale opens on the same water
+  if (g.boss) {
+    lastBossSeen = { kind: g.boss.kind, x: g.boss.x, y: g.boss.y, bt: g.boss.t };
+    sinkFx = null;
+  } else if (lastBossSeen && !sinkFx && (g.mode === 'play' || g.mode === 'waveclear')) {
+    sinkFx = { ...lastBossSeen, t0: g.time };
+  }
+  if (sinkFx && g.time - sinkFx.t0 >= SINK_SECONDS) { sinkFx = null; lastBossSeen = null; }
   // the harbour mouth as a physical board: soft shadow, wet teal face,
   // cream rim - a chart table of storm water under lamplight
   ctx.save();
@@ -272,17 +485,45 @@ function drawBoard(ctx, g) {
   const pb = paintedBoss(g);
   let painted = false;
   if (pb) {
-    const dw = pb.zoomW, dh = dw * pb.img.naturalHeight / pb.img.naturalWidth;
-    const dx = g.boss.x - pb.hullCX * dw, dy = g.boss.y - pb.hullCY * dh;
-    ctx.drawImage(pb.img, dx, dy, dw, dh);
-    fadePaintingEdges(ctx, dx, dy, dw, dh);
-    fadePaintingTop(ctx, dx, dw);
+    // the living wreck: her bands sail semi-independently over the
+    // anchor, then the portrait melts into the board as it always did
+    const disp = bossDisp(g, pb);
+    drawBossBands(ctx, pb, disp.ax, disp.ay, disp.bt, disp.frac, null);
+    fadePaintingEdges(ctx, disp.dx, disp.dy, disp.dw, disp.dh, pb.fadeBotH);
+    fadePaintingTop(ctx, disp.dx, disp.dw, pb.fadeTopH, pb.fadeTopA);
     painted = true;
   } else {
     const wImg = painting('waves');
     if (wImg) {
       drawCover(ctx, wImg, ARENA_X - 6, 62, ARENA_W + 12, VIEW_H - 68, 0.5, 0.5);
       painted = true;
+    }
+    // the sinking finale: the wreck the sim just took, going down on
+    // the open water - bow first, the roll growing, foam taking her
+    if (sinkFx && !g.boss) {
+      const spb = PAINTED_BOSS[sinkFx.kind];
+      const simg = spb && painting(spb.img);
+      if (simg) {
+        const p = Math.max(0, Math.min(1, (g.time - sinkFx.t0) / SINK_SECONDS));
+        const full = { ...spb, img: simg };
+        const rect = drawBossBands(ctx, full, sinkFx.x, sinkFx.y, sinkFx.bt + p * 1.2, 0.12, {
+          roll: (sinkFx.kind === 'DREADNOUGHT' ? -1 : 1) * p * 11 * Math.PI / 180,
+          list: 0, drop: p * p * 170, alpha: 1 - Math.max(0, (p - 0.62) / 0.38) * 0.85,
+        });
+        const wl = sinkFx.y + (spb.waterFY - spb.hullCY) * rect.dh + p * p * 170;
+        ctx.save();
+        for (let i = 0; i < 9; i++) {
+          const fx = sinkFx.x + (i / 8 - 0.5) * rect.dw * (0.55 + p * 0.3);
+          const fr = (10 + i * 3.7) * (0.7 + p * 1.5);
+          const gr = ctx.createRadialGradient(fx, wl, 0, fx, wl, fr);
+          gr.addColorStop(0, 'rgba(225,242,246,' + (0.30 * (1 - p * 0.4)).toFixed(3) + ')');
+          gr.addColorStop(1, 'rgba(225,242,246,0)');
+          ctx.fillStyle = gr;
+          ctx.beginPath(); ctx.ellipse(fx, wl, fr, fr * 0.4, 0, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+        fadePaintingEdges(ctx, rect.dx, rect.dy, rect.dw, rect.dh, spb.fadeBotH);
+      }
     }
   }
   // lamp pools: warm light resting on the wet water under everything
@@ -379,6 +620,148 @@ function lightPool(ctx, x, y, r) {
   ctx.fillRect(x - rad, y + r * 0.35 - rad, rad * 2, rad * 2);
 }
 
+// ------------------------------------------------------- the living wreck
+// Everything that makes the portrait a vessel under way, painted over
+// the bands and under the cast: the lamp pool her hull throws on the
+// water, stretching and shattering with her roll; foam worrying her
+// waterline and spray at her ends, both answering her true patrol
+// velocity; the hunting lamp - a searchlight cone that sweeps the
+// mouth in Act I and locks onto the skiff as a volley charges, so
+// the telegraph is light itself; and the damage ladder made flesh -
+// Act II smokes from her stack, Act III burns on her deck.
+function drawBossLife(ctx, g) {
+  const pb = paintedBoss(g);
+  if (!pb) return;
+  const b = g.boss;
+  const disp = bossDisp(g, pb);
+  const t = g.time;
+  // her lamp pool on the water: an amber ellipse under the hull that
+  // breathes wider and skews with the roll, never a static sticker
+  const wl = bossPoint(pb, disp, 0.5, pb.waterFY);
+  ctx.save();
+  ctx.translate(wl.x, wl.y + 6);
+  ctx.rotate(disp.roll * 0.6);
+  const poolW = disp.dw * 0.34 * (1 + 0.16 * Math.sin(disp.bt * pb.rollFreq));
+  const pg = ctx.createRadialGradient(0, 0, 0, 0, 0, poolW);
+  pg.addColorStop(0, 'rgba(' + pb.lampRGB + ',0.13)');
+  pg.addColorStop(1, 'rgba(' + pb.lampRGB + ',0)');
+  ctx.fillStyle = pg;
+  ctx.beginPath(); ctx.ellipse(0, 0, poolW, poolW * 0.30, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+  // waterline foam: a worried line of white along the hull, shimmer
+  // running down her length, churn growing with her speed
+  const speedK = Math.min(1, Math.abs(disp.vel) / 66);
+  ctx.save();
+  for (let i = 0; i <= 10; i++) {
+    const fx = 0.16 + (i / 10) * 0.68;
+    const fp = bossPoint(pb, disp, fx, pb.waterFY);
+    const fr = (5 + 4 * Math.sin(t * 2.6 + i * 1.7)) * (0.75 + speedK * 0.55);
+    const gr = ctx.createRadialGradient(fp.x, fp.y, 0, fp.x, fp.y, fr * 2.2);
+    gr.addColorStop(0, 'rgba(228,243,247,' + (0.10 + speedK * 0.10).toFixed(3) + ')');
+    gr.addColorStop(1, 'rgba(228,243,247,0)');
+    ctx.fillStyle = gr;
+    ctx.beginPath(); ctx.ellipse(fp.x, fp.y, fr * 2.2, fr * 0.9, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  // bow and stern spray: white teeth thrown outward at her ends,
+  // the leading end throwing hardest - she is making way, not parked
+  for (const end of [0.155, 0.865]) {
+    const ep = bossPoint(pb, disp, end, pb.waterFY - 0.015);
+    const lead = (end < 0.5 && disp.vel < 0) || (end > 0.5 && disp.vel > 0);
+    const n = lead ? 5 : 3;
+    ctx.strokeStyle = 'rgba(232,246,250,' + (0.25 + speedK * 0.4).toFixed(3) + ')';
+    ctx.lineWidth = 1.8; ctx.lineCap = 'round';
+    for (let i = 0; i < n; i++) {
+      const ph = t * 5 + i * 1.93 + (end < 0.5 ? 0 : 2.4);
+      const len = (7 + 6 * Math.sin(ph)) * (0.5 + speedK);
+      const dir = end < 0.5 ? -1 : 1;
+      ctx.beginPath();
+      ctx.moveTo(ep.x, ep.y);
+      ctx.lineTo(ep.x + dir * len, ep.y - len * 0.45 - (i % 3) * 2.5);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+  // the hunting lamp: her searchlight cone. Sweeping wide while she
+  // cruises; the moment a volley charges (intent under 1.2 s) the
+  // cone narrows, brightens and locks onto the skiff - the light
+  // itself is the telegraph, before any dotted line is drawn.
+  const lampPt = bossPoint(pb, disp, pb.lamp[0], pb.lamp[1]);
+  const hunting = b.intentT !== undefined && b.intentT < 1.2 && b.intent === 'AIMED VOLLEY';
+  let dirA;
+  if (hunting && !g.ship.dead) dirA = Math.atan2(g.ship.y - lampPt.y, g.ship.x - lampPt.x);
+  else dirA = Math.PI / 2 + Math.sin(disp.bt * 0.45) * 0.7;
+  const coneLen = 370, half = hunting ? 0.10 : 0.17;
+  const tipX = lampPt.x + Math.cos(dirA) * coneLen, tipY = lampPt.y + Math.sin(dirA) * coneLen;
+  ctx.save();
+  const cg = ctx.createLinearGradient(lampPt.x, lampPt.y, tipX, tipY);
+  cg.addColorStop(0, 'rgba(' + pb.lampRGB + ',' + (hunting ? 0.30 : 0.17) + ')');
+  cg.addColorStop(1, 'rgba(' + pb.lampRGB + ',0)');
+  ctx.fillStyle = cg;
+  ctx.beginPath();
+  ctx.moveTo(lampPt.x, lampPt.y);
+  ctx.arc(lampPt.x, lampPt.y, coneLen, dirA - half, dirA + half);
+  ctx.closePath(); ctx.fill();
+  // where the beam lands, the water holds it: a struck pool at the tip
+  const tg = ctx.createRadialGradient(tipX, tipY, 0, tipX, tipY, 54);
+  tg.addColorStop(0, 'rgba(' + pb.lampRGB + ',' + (hunting ? 0.20 : 0.11) + ')');
+  tg.addColorStop(1, 'rgba(' + pb.lampRGB + ',0)');
+  ctx.fillStyle = tg;
+  ctx.beginPath(); ctx.ellipse(tipX, tipY, 54, 20, 0, 0, Math.PI * 2); ctx.fill();
+  // the lamp itself, burning at its mast
+  ctx.shadowColor = 'rgb(' + pb.lampRGB + ')'; ctx.shadowBlur = hunting ? 22 : 14;
+  ctx.fillStyle = '#fff6da';
+  ctx.beginPath(); ctx.arc(lampPt.x, lampPt.y, hunting ? 4.6 : 3.6, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+  // smoke (the Barge) or ghost-mist (the Admiral): Act II breathes
+  // it, Act III pours it dark and doubled - deterministic puffs on a
+  // fixed cycle, rising off the stack point as the hull rolls
+  if (disp.act >= 2) {
+    const sp = bossPoint(pb, disp, pb.stack[0], pb.stack[1]);
+    const N = disp.act === 2 ? 7 : 11;
+    const T = 3.6;
+    ctx.save();
+    for (let i = 0; i < N; i++) {
+      const age = ((t + i * T / N) % T + T) % T;
+      const k = age / T;
+      const px = sp.x + Math.sin(age * 1.3 + i * 2.2) * 6 + age * 8;
+      const py = sp.y - age * 40;
+      const pr = 6 + age * 10;
+      const a = (disp.act === 2 ? 0.26 : 0.36) * (1 - k);
+      const gr = ctx.createRadialGradient(px, py, 0, px, py, pr);
+      gr.addColorStop(0, 'rgba(' + pb.smokeRGB + ',' + a.toFixed(3) + ')');
+      gr.addColorStop(1, 'rgba(' + pb.smokeRGB + ',0)');
+      ctx.fillStyle = gr;
+      ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+  // Act III fires: tongues of flame worrying the deck at her burn
+  // points, flicker struck off the frame's own clock
+  if (disp.act >= 3) {
+    ctx.save();
+    pb.fires.forEach(([fx, fy], fi) => {
+      const fp = bossPoint(pb, disp, fx, fy);
+      const fl = 0.75 + 0.25 * Math.sin(t * 11 + fi * 2.1);
+      const gr = ctx.createRadialGradient(fp.x, fp.y, 0, fp.x, fp.y, 26 * fl);
+      gr.addColorStop(0, 'rgba(' + pb.fireRGB + ',0.5)');
+      gr.addColorStop(1, 'rgba(' + pb.fireRGB + ',0)');
+      ctx.fillStyle = gr;
+      ctx.beginPath(); ctx.arc(fp.x, fp.y, 26 * fl, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,214,140,0.85)';
+      for (let j = 0; j < 3; j++) {
+        const h = (11 + 6 * Math.sin(t * 13 + fi * 3 + j * 1.7)) * fl;
+        const bx = fp.x + (j - 1) * 6;
+        ctx.beginPath();
+        ctx.moveTo(bx - 3.4, fp.y + 3);
+        ctx.lineTo(bx, fp.y - h);
+        ctx.lineTo(bx + 3.4, fp.y + 3);
+        ctx.closePath(); ctx.fill();
+      }
+    });
+    ctx.restore();
+  }
+}
+
 // The painted wreck's deck guns: brass-rimmed mounts standing at the
 // sim's own volley origins on the hull, where the telegraphs aim
 // from. As the intent timer runs down the lamp glow around them
@@ -402,26 +785,37 @@ function drawPaintedGuns(ctx, g) {
       ctx.fillStyle = gr;
       ctx.fillRect(gp.x - rad, gp.y - rad, rad * 2, rad * 2);
     }
+    // the turret itself TRACKS the skiff: mount, then a barrel swung
+    // onto the keeper's bearing - and the frame a volley leaves, the
+    // barrel kicks back against its mount in recoil
+    const aim = Math.atan2(g.ship.y - gp.y, g.ship.x - gp.x);
     ctx.save();
     ctx.shadowColor = '#ffb02e'; ctx.shadowBlur = charging ? 22 : 12;
     ctx.fillStyle = '#17100a';
     ctx.strokeStyle = '#ffcf7a'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(gp.x, gp.y, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.translate(gp.x, gp.y);
+    ctx.rotate(aim - Math.PI / 2);
+    if (fired) ctx.translate(0, -3.5);
     ctx.fillStyle = charging ? '#ffd23e' : '#ffb02e';
-    ctx.fillRect(gp.x - 2.5, gp.y, 5, 15);
+    ctx.fillRect(-2.5, 0, 5, 16);
+    ctx.restore();
+    ctx.save();
     ctx.fillStyle = '#fff3cf';
     ctx.beginPath(); ctx.arc(gp.x, gp.y, 3.4, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
     if (fired) {
-      // the muzzle flash, frozen on the frame the volley is born:
-      // a white-gold bloom at the muzzle and four short spark teeth
+      // the muzzle flash, frozen on the frame the volley is born -
+      // at the swung barrel's own tip, teeth along its bearing
+      const mx = gp.x + Math.cos(aim) * 19, my = gp.y + Math.sin(aim) * 19;
       ctx.save();
       ctx.shadowColor = '#ffd23e'; ctx.shadowBlur = 18;
       ctx.fillStyle = 'rgba(255,240,200,0.95)';
-      ctx.beginPath(); ctx.arc(gp.x, gp.y + 16, 7, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(mx, my, 7, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = '#ffd23e'; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
-      for (const [dx, dy] of [[-11, 22], [-4, 27], [4, 27], [11, 22]]) {
-        ctx.beginPath(); ctx.moveTo(gp.x, gp.y + 14); ctx.lineTo(gp.x + dx, gp.y + dy); ctx.stroke();
+      for (const da of [-0.5, -0.17, 0.17, 0.5]) {
+        ctx.beginPath(); ctx.moveTo(mx, my);
+        ctx.lineTo(mx + Math.cos(aim + da) * 13, my + Math.sin(aim + da) * 13); ctx.stroke();
       }
       ctx.restore();
     }
@@ -478,6 +872,7 @@ function drawEntities(ctx, g) {
   for (const e of g.enemies) {
     if (e.type !== 'JUGGERNAUT') wakeTrail(ctx, e.x, e.y, e.radius * ENEMY_SCALE, g.time, e.phase);
   }
+  drawBossLife(ctx, g);
   drawBurstRing(ctx, g);
   drawTelegraphs(ctx, g);
   for (const p of g.powerups) drawPowerup(ctx, p, g.time);
@@ -577,6 +972,18 @@ function drawHud(ctx, g, hiScore) {
   ctx.fillStyle = TEAL; rr(ctx, 452 - pw / 2, 82, pw, 26, 13); ctx.fill();
   ctx.restore();
   txt(ctx, comboTxt, 452, 100, 14, '#ffffff', 900, 'center');
+  // RANK BLEED: the combo is a rank the storm takes back - the sim's
+  // own combo clock (2.5 s, fed by every break and shave) drawn as a
+  // draining bar under the pill, teal while it is fed, red as it
+  // bleeds out. Play safe and it empties: the rank is use-it-or-lose-it.
+  if (g.combo > 1) {
+    const f = Math.max(0, Math.min(1, g.comboTimer / SCORE.comboWindowSec));
+    ctx.fillStyle = 'rgba(20,16,12,0.55)'; rr(ctx, 452 - pw / 2, 111, pw, 4.5, 2.25); ctx.fill();
+    if (f > 0) {
+      ctx.fillStyle = f < 0.3 ? RED : TEAL_BRIGHT;
+      rr(ctx, 452 - pw / 2, 111, pw * f, 4.5, 2.25); ctx.fill();
+    }
+  }
   // WAVE card, top-right over the panel
   card(ctx, PANEL_X, 10, PANEL_W, 54);
   txt(ctx, 'WAVE ' + g.waveNumber() + ' / ' + TOTAL_WAVES, PANEL_X + 14, 34, 20, INK, 900);
@@ -690,18 +1097,36 @@ function drawPanelColumn(ctx, g) {
     card(ctx, x, by, w, 172);
     cardTitle(ctx, x, by, w, 'WRECK: ' + g.boss.def.name, RED_DARK);
     const frac = Math.max(0, g.boss.hp / g.boss.maxHp);
-    ctx.fillStyle = '#e0d0a8'; rr(ctx, x + 14, by + 46, w - 28, 16, 4); ctx.fill();
-    ctx.fillStyle = RED; if (frac > 0) { rr(ctx, x + 14, by + 46, (w - 28) * frac, 16, 4); ctx.fill(); }
-    txt(ctx, 'HULL ' + Math.max(0, g.boss.hp) + ' / ' + g.boss.maxHp, x + 14, by + 86, 15, INK, 900);
+    const act = bossAct(frac);
+    ctx.fillStyle = '#e0d0a8'; rr(ctx, x + 14, by + 42, w - 28, 14, 4); ctx.fill();
+    ctx.fillStyle = RED; if (frac > 0) { rr(ctx, x + 14, by + 42, (w - 28) * frac, 14, 4); ctx.fill(); }
+    txt(ctx, 'HULL ' + Math.max(0, g.boss.hp) + ' / ' + g.boss.maxHp, x + 14, by + 78, 15, INK, 900);
+    txt(ctx, 'ACT ' + ['I', 'II', 'III'][act - 1] + ' · ' + PAINTED_BOSS[g.boss.kind].actNames[act - 1], x + w - 14, by + 78, 13, RED_DARK, 900, 'right');
     // as the volley charges, the INTENT line breathes on the same
     // pulse as the lamp glow around the painted deck guns
     ctx.save();
     if (g.boss.intentT !== undefined && g.boss.intentT < 0.6) {
       ctx.globalAlpha = 0.72 + 0.28 * Math.sin(g.time * 10);
     }
-    txt(ctx, 'INTENT: ' + g.boss.intent + ' ' + (g.boss.intentT !== undefined ? g.boss.intentT.toFixed(1) + 's' : ''), x + 14, by + 112, 15, RED_DARK, 900);
+    txt(ctx, 'INTENT: ' + g.boss.intent + ' ' + (g.boss.intentT !== undefined ? g.boss.intentT.toFixed(1) + 's' : ''), x + 14, by + 102, 15, RED_DARK, 900);
     ctx.restore();
-    wrap(ctx, g.boss.def.desc.toUpperCase(), x + 14, by + 136, w - 28, 13, 16, LABEL, 700);
+    // THE PARTS LEDGER: the wreck as a machine of named parts, each
+    // with its live state - the guns track, charge and fire on the
+    // sim's own timers, the lamp mast sweeps or hunts.
+    const b = g.boss;
+    const fired = b.volleyT > VOLLEY_PERIOD[b.kind] - 0.09;
+    const gunState = fired ? 'FIRED' : (b.intentT !== undefined && b.intentT < 0.6 && b.intent === 'AIMED VOLLEY') ? 'CHARGING' : 'TRACKING';
+    const gunNames = b.kind === 'DREADNOUGHT' ? ['BOW GUN', 'STERN GUN'] : ['BOW GUN', 'FORE GUN', 'AFT GUN', 'STERN GUN'];
+    const parts = gunNames.map((n) => [n, gunState]);
+    parts.push([b.kind === 'DREADNOUGHT' ? 'LAMP MAST' : 'LANTERN MAST', (b.intentT !== undefined && b.intentT < 1.2 && b.intent === 'AIMED VOLLEY') ? 'HUNTING' : 'SWEEPING']);
+    if (b.kind === 'DREADNOUGHT') parts.push(['TOW CHAIN', 'DRAGGING']);
+    const stateColor = { TRACKING: LABEL, CHARGING: RED, FIRED: GOLD_DARK, HUNTING: RED, SWEEPING: TEAL, DRAGGING: LABEL };
+    parts.forEach(([name, state], i) => {
+      const px = x + 14 + (i % 2) * 168, py = by + 124 + Math.floor(i / 2) * 16;
+      txt(ctx, name, px, py, 11.5, INK, 900);
+      const nw = ctx.measureText(name).width;
+      txt(ctx, '· ' + state, px + nw + 5, py, 11.5, stateColor[state], 700);
+    });
   } else {
     card(ctx, x, by, w, 172);
     cardTitle(ctx, x, by, w, 'WEAPON SYSTEMS');
@@ -732,6 +1157,12 @@ function drawPanelColumn(ctx, g) {
   row(ctx, x, w, ryy, 'BEST COMBO', 'x' + g.bestCombo, GOLD_DARK); ryy += 24;
   row(ctx, x, w, ryy, 'WAVES WEATHERED', g.stats.wavesCleared + ' / ' + TOTAL_WAVES, GREEN_DARK); ryy += 24;
   row(ctx, x, w, ryy, 'MEDALS', ms.total + ' / ' + MEDALS.length, GOLD_DARK);
+  // the house rule, printed where the record is kept: this harbour's
+  // whole economy is the near miss - courage is the score engine
+  ctx.strokeStyle = 'rgba(29,21,8,0.3)'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(x + 14, ry + 192); ctx.lineTo(x + w - 14, ry + 192); ctx.stroke();
+  txt(ctx, 'THE HARBOUR PAYS FOR ALMOST', x + 14, ry + 212, 12.5, TEAL, 900);
+  txt(ctx, '+' + SCORE.grazePoints + ' A SHAVE', x + w - 14, ry + 212, 12.5, GOLD_DARK, 900, 'right');
 }
 
 function drawWaveBanner(ctx, g) {
@@ -762,6 +1193,12 @@ function drawCatalogue(ctx, g, hiScore) {
   card(ctx, 1032, 22, 218, 46, CREAM_HI);
   txt(ctx, 'BEST ' + fmt(Math.max(hiScore, g.score)), 1141, 52, 19, INK, 900, 'center');
   if (Math.floor(g.time * 1.6) % 2 === 0) head(ctx, 'PRESS ENTER OR TAP TO INSERT COIN', 640, 140, 19, GOLD);
+  // THE IDENTITY: this harbour's whole economy is the near miss.
+  // Distance is not safety - it is a wasted shot; the score rule and
+  // the survival rule pull the same way, toward the storm's teeth.
+  head(ctx, 'THE HARBOUR PAYS FOR ALMOST', 640, 202, 30, GOLD);
+  txt(ctx, 'DISTANCE IS NOT SAFETY - IT IS A WASTED SHOT · EVERY CLOSE SHAVE BANKS +' + SCORE.grazePoints, 640, 228, 13, CREAM_HI, 900, 'center');
+  txt(ctx, TOTAL_WAVES + ' NAMED WATCHES · ' + ENEMY_ORDER.length + ' FOE KINDS · ' + Object.keys(BOSSES).length + ' GREAT WRECKS · ' + WEAPON_ORDER.length + ' WEAPONS · ' + Object.keys(POWERUPS).length + ' SALVAGE KINDS · ' + MEDALS.length + ' MEDALS', 640, 252, 12.5, TEAL_BRIGHT, 900, 'center');
   // stat tiles: black slabs, gold numerals
   const tiles = [
     [TOTAL_WAVES, 'WAVES'], [TOTAL_ENEMIES, 'FOES AFLOAT'], [ENEMY_ORDER.length, 'FOE TYPES'],
@@ -924,7 +1361,7 @@ function drawEndScreen(ctx, g, hiScore, history) {
 function sourceDetail(g, key) {
   if (key === 'PULSE' || key === 'SPREAD' || key === 'LANCE') return (g.mstats.killsByWeapon[key] || 0) + ' BREAKS';
   if (key === 'BOSS') return g.mstats.bossHits + ' HULL HITS';
-  if (key === 'GRAZE') return g.stats.grazes + ' SHAVES';
+  if (key === 'GRAZE') return g.stats.grazes + ' CLOSE SHAVES';
   if (key === 'WAVE') return g.stats.wavesCleared + ' WAVES';
   return g.mstats.powerups + ' HAULED';
 }
@@ -934,7 +1371,7 @@ function drawSourcePanel(ctx, g) {
   card(ctx, x, y, w, h);
   txt(ctx, 'THE HARBOUR LEDGER', x + 16, y + 32, 17, INK, 900);
   const acc = g.stats.shots ? Math.min(100, Math.round((g.stats.hits / g.stats.shots) * 100)) : 0;
-  txt(ctx, g.stats.kills + ' BREAKS · BEST COMBO x' + g.bestCombo + ' · ' + g.stats.grazes + ' SHAVES · ' + acc + '% ACCURACY', x + 16, y + 54, 12.5, TEAL, 900);
+  txt(ctx, g.stats.kills + ' BREAKS · BEST COMBO x' + g.bestCombo + ' · ' + g.stats.grazes + ' CLOSE SHAVES +' + fmt(g.scoreBy.GRAZE) + ' · ' + acc + '% ACCURACY', x + 16, y + 54, 12.5, TEAL, 900);
   // stacked bar of the ledger
   const total = Math.max(1, g.score);
   let bx = x + 16;
@@ -945,9 +1382,15 @@ function drawSourcePanel(ctx, g) {
   }
   let yy = y + 112;
   for (const [key, name, color] of SOURCE_STYLE) {
+    // the near-miss economy is a first-class line of this ledger:
+    // the CLOSE SHAVES row sits on its own lit band, named in full
+    if (key === 'GRAZE') {
+      ctx.fillStyle = 'rgba(13,138,125,0.16)'; rr(ctx, x + 10, yy - 16, w - 20, 24, 5); ctx.fill();
+      ctx.strokeStyle = TEAL; ctx.lineWidth = 1.4; rr(ctx, x + 10, yy - 16, w - 20, 24, 5); ctx.stroke();
+    }
     ctx.fillStyle = color; rr(ctx, x + 16, yy - 11, 10, 10, 2); ctx.fill();
-    txt(ctx, name, x + 34, yy, 14.5, INK, 900);
-    txt(ctx, sourceDetail(g, key), x + 218, yy, 12, LABEL, 700);
+    txt(ctx, key === 'GRAZE' ? 'CLOSE SHAVES - THE NEAR-MISS ECONOMY' : name, x + 34, yy, key === 'GRAZE' ? 12.5 : 14.5, INK, 900);
+    if (key !== 'GRAZE') txt(ctx, sourceDetail(g, key), x + 218, yy, 12, LABEL, 700);
     txt(ctx, fmt(g.scoreBy[key]), x + w - 16, yy, 16, INK, 900, 'right');
     yy += 29;
   }
