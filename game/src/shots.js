@@ -21,6 +21,19 @@ function placeEnemy(g, type, x, y, hpLoss = 0) {
   return e;
 }
 
+// Chunky wreck debris frozen mid-burst: shards far bigger than the
+// sim's sparks, scattered around a fresh kill so the wreck reads at
+// dossier size. Frozen states never step, so the velocities stay zero.
+function debris(g, cx, cy, colors, n = 14) {
+  for (let i = 0; i < n; i++) {
+    g.parts.push({
+      x: cx + g.rng.range(-38, 38), y: cy + g.rng.range(-30, 30),
+      vx: 0, vy: 0, life: 0.8, t: 0,
+      color: colors[i % colors.length], size: g.rng.range(5, 11),
+    });
+  }
+}
+
 function bulletFan(g, n, spread, speed, yBase, centerX) {
   for (let i = 0; i < n; i++) {
     const x = centerX - 110 + 220 * (i / Math.max(1, n - 1));
@@ -67,21 +80,36 @@ export function buildShot(name, seed, sound) {
     g.stats = { shots: 412, hits: 301, kills: 23, grazes: 5, wavesCleared: 2 };
     g.ship.x = ARENA_X + 400; g.ship.y = 648; g.ship.tilt = 1;
     g.weapon = 'SPREAD'; g.weaponT = 14;
-    placeEnemy(g, 'WEAVER', 210, 210); placeEnemy(g, 'WEAVER', 330, 168, 1); placeEnemy(g, 'WEAVER', 470, 226);
-    placeEnemy(g, 'DRIFTER', 590, 150); placeEnemy(g, 'DRIFTER', 690, 205); placeEnemy(g, 'DRIFTER', 150, 300);
+    // a crowded mid-fight: thirteen hostiles on the board at once, the
+    // weave packed shoulder to shoulder across the upper two-thirds
+    placeEnemy(g, 'WEAVER', 205, 215); placeEnemy(g, 'WEAVER', 330, 165, 1); placeEnemy(g, 'WEAVER', 480, 230);
+    placeEnemy(g, 'WEAVER', 610, 175); placeEnemy(g, 'WEAVER', 745, 245);
+    placeEnemy(g, 'DRIFTER', 150, 325); placeEnemy(g, 'DRIFTER', 300, 400); placeEnemy(g, 'DRIFTER', 430, 305);
+    placeEnemy(g, 'DRIFTER', 520, 350); placeEnemy(g, 'DRIFTER', 715, 135); placeEnemy(g, 'DRIFTER', 800, 335);
     const gunner = placeEnemy(g, 'GUNNER', 640, 300, 1);
     gunner.fireT = 0.4;
-    placeEnemy(g, 'DRIFTER', 520, 330);
+    placeEnemy(g, 'GUNNER', 185, 455);
     bulletFan(g, 5, true, 720, 620, ARENA_X + 400);
+    bulletFan(g, 4, true, 780, 452, ARENA_X + 400);
     g.eBullets.push({ x: 618, y: 380, vx: -60, vy: 220, r: 4, grazed: false });
     g.eBullets.push({ x: 660, y: 430, vx: -40, vy: 230, r: 4, grazed: true });
     g.eBullets.push({ x: 372, y: 560, vx: 30, vy: 235, r: 4, grazed: false });
-    g.burst(288, 268, '#c86bff', 16, 230);
+    g.eBullets.push({ x: 215, y: 520, vx: 40, vy: 225, r: 4, grazed: false });
+    g.eBullets.push({ x: 168, y: 548, vx: -25, vy: 230, r: 4, grazed: false });
+    // one wreck still bursting in the middle of the formation, and the
+    // graze sparks still flying off the ship's wing
+    g.burst(388, 272, '#c86bff', 18, 240);
+    g.burst(388, 272, '#ffffff', 8, 180);
+    g.burst(396, 264, '#ffd23e', 8, 200);
+    debris(g, 388, 272, ['#c86bff', '#ffd23e', '#ffffff', '#ff5da2']);
+    g.burst(452, 632, '#37e6ff', 7, 130);
+    g.burst(446, 640, '#ffffff', 5, 100);
     g.powerups.push({ kind: 'LANCE', def: POWERUPS.LANCE, x: 742, y: 452, vy: 95, t: 0 });
-    g.floaters.push({ x: 330, y: 190, text: '+600', t: 0.2, color: '#ffd23e' });
+    g.floaters.push({ x: 420, y: 250, text: '+600', t: 0.2, color: '#ffd23e' });
     g.floaters.push({ x: 520, y: 578, text: 'GRAZE +25', t: 0.1, color: '#37e6ff' });
+    g.floaters.push({ x: 388, y: 232, text: 'x4', t: 0.2, color: '#f5c542', badge: true });
     g.floaters.push({ x: ARENA_X + 400, y: 596, text: 'x4', t: 0.2, color: '#f5c542', badge: true });
-    g.spawnQueue = [{ type: 'GUNNER', at: 9, slot: 0, of: 2 }, { type: 'GUNNER', at: 9.6, slot: 1, of: 2 }];
+    g.spawnQueue = [];
     seedRun(g, {
       killsByWeapon: { PULSE: 14, SPREAD: 9, LANCE: 0 },
       killsByType: { DRIFTER: 12, WEAVER: 8, GUNNER: 3 },
@@ -110,11 +138,25 @@ export function buildShot(name, seed, sound) {
     b.y = 252; b.x = ARENA_X + 470; b.hp = 108; b.intent = 'RADIAL BURST'; b.intentT = 1.3;
     g.pBullets.push({ x: b.x - 40, y: 420, vx: 0, vy: -900, dmg: 3, pierce: 9, color: '#ffb02e', r: 5 });
     g.pBullets.push({ x: b.x - 40, y: 540, vx: 0, vy: -900, dmg: 3, pierce: 9, color: '#ffb02e', r: 5 });
+    g.pBullets.push({ x: g.ship.x, y: 470, vx: 0, vy: -900, dmg: 3, pierce: 9, color: '#ffb02e', r: 5 });
+    g.pBullets.push({ x: g.ship.x, y: 585, vx: 0, vy: -900, dmg: 3, pierce: 9, color: '#ffb02e', r: 5 });
     for (const [x, y, vx, vy] of [[300, 330, -70, 215], [352, 356, -30, 232], [700, 320, 60, 218], [756, 372, 96, 200], [520, 300, 6, 238], [596, 402, 44, 226]]) {
       g.eBullets.push({ x: ARENA_X + x - 24, y, vx, vy, r: 4, grazed: false });
     }
-    placeEnemy(g, 'DRIFTER', 168, 460); placeEnemy(g, 'DRIFTER', 776, 488);
+    // the radial burst, already in the air: a loose ring around the hull
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2 + 0.4;
+      g.eBullets.push({ x: b.x + Math.cos(a) * 132, y: b.y + 10 + Math.sin(a) * 132, vx: Math.cos(a) * 165, vy: Math.sin(a) * 165 + 60, r: 4, grazed: false });
+    }
+    // the escort screen still standing: eleven hostiles around the boss
+    placeEnemy(g, 'DRIFTER', 140, 320); placeEnemy(g, 'DRIFTER', 205, 445); placeEnemy(g, 'DRIFTER', 300, 505);
+    placeEnemy(g, 'DRIFTER', 735, 320); placeEnemy(g, 'DRIFTER', 805, 450); placeEnemy(g, 'DRIFTER', 690, 520);
+    placeEnemy(g, 'DRIFTER', 560, 470); placeEnemy(g, 'DRIFTER', 180, 565); placeEnemy(g, 'DRIFTER', 620, 395);
+    placeEnemy(g, 'GUNNER', 255, 350); placeEnemy(g, 'GUNNER', 745, 235);
     g.burst(b.x + 120, 312, '#ff4757', 12, 200);
+    g.burst(b.x - 110, 290, '#ffd23e', 9, 180);
+    debris(g, b.x + 120, 312, ['#ff4757', '#ffd23e', '#ffffff'], 12);
+    debris(g, b.x - 110, 290, ['#ff4757', '#ffd23e', '#ffffff'], 9);
     g.floaters.push({ x: b.x - 90, y: 364, text: '+10', t: 0.15, color: '#ffd23e' });
     seedRun(g, {
       killsByWeapon: { PULSE: 30, SPREAD: 16, LANCE: 15 },

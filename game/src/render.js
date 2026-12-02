@@ -30,6 +30,12 @@ const GREEN_DARK = '#157347';
 const GREEN = '#2ee66b';
 const CYAN = '#37e6ff';
 const ARENA_R = ARENA_X + ARENA_W;
+// In-play actors are drawn larger than their collision radii (draw-only:
+// the sim never sees these), so a live fight fills the board the way a
+// crowded table does. Catalogue and record frames keep scale 1.
+const SHIP_SCALE = 1.75;
+const ENEMY_SCALE = 1.75;
+const BOSS_SCALE = 1.45;
 const WEAPON_INK = { PULSE: '#0e7c99', SPREAD: '#3f9e2f', LANCE: '#c77f0a' };
 const SOURCE_STYLE = [
   ['PULSE', 'PULSE BLASTER', '#0e7c99'], ['SPREAD', 'TRI-SCATTER', '#3f9e2f'], ['LANCE', 'LANCE CANNON', '#c77f0a'],
@@ -51,6 +57,15 @@ const WEAPON_TIP = {
 
 const starRng = makeRandom(7);
 const STARS = Array.from({ length: 130 }, () => ({ x: starRng.range(ARENA_X, ARENA_R), y: starRng.range(0, VIEW_H), z: starRng.pick([0.3, 0.6, 1]), r: starRng.range(0.7, 1.9) }));
+// Fixed nebula wash for the board face: soft colour clouds baked at
+// module load, so the slate reads as a physical table, not empty space.
+const nebRng = makeRandom(11);
+const NEBULA = Array.from({ length: 7 }, () => ({
+  x: nebRng.range(ARENA_X + 60, ARENA_R - 60), y: nebRng.range(110, VIEW_H - 90),
+  r: nebRng.range(120, 250),
+  c: nebRng.pick(['124,72,220', '28,140,190', '200,50,140', '40,90,200']),
+  a: nebRng.range(0.05, 0.1),
+}));
 
 function rr(ctx, x, y, w, h, r) {
   ctx.beginPath();
@@ -141,19 +156,52 @@ function drawBoard(ctx, g) {
   rr(ctx, ARENA_X - 6, 62, ARENA_W + 12, VIEW_H - 68, 14); ctx.fill();
   ctx.save();
   rr(ctx, ARENA_X - 6, 62, ARENA_W + 12, VIEW_H - 68, 14); ctx.clip();
+  // nebula wash: soft colour clouds under everything else
+  for (const n of NEBULA) {
+    const ng = ctx.createRadialGradient(n.x, n.y, 0, n.x, n.y, n.r);
+    ng.addColorStop(0, 'rgba(' + n.c + ',' + n.a + ')');
+    ng.addColorStop(1, 'rgba(' + n.c + ',0)');
+    ctx.fillStyle = ng;
+    ctx.fillRect(n.x - n.r, n.y - n.r, n.r * 2, n.r * 2);
+  }
   for (const s of STARS) {
     const y = 62 + ((s.y + g.time * 26 * s.z) % (VIEW_H - 62));
     ctx.fillStyle = 'rgba(180,210,255,' + (0.25 + s.z * 0.5) + ')';
     ctx.fillRect(s.x, y, s.r, s.r * 2.2);
   }
-  ctx.strokeStyle = 'rgba(55,230,255,0.07)'; ctx.lineWidth = 1;
+  // plate seams: the board is six-by-five slate plates, alternating
+  // plates a breath lighter, seams inked, rivets at the crossings
+  const pw = ARENA_W / 6, ph = (VIEW_H - 62) / 5;
+  for (let i = 0; i < 6; i++) {
+    for (let j = 0; j < 5; j++) {
+      if ((i + j) % 2 === 0) continue;
+      ctx.fillStyle = 'rgba(255,255,255,0.022)';
+      ctx.fillRect(ARENA_X + i * pw, 62 + j * ph, pw, ph);
+    }
+  }
+  ctx.strokeStyle = 'rgba(6,10,24,0.4)'; ctx.lineWidth = 2;
   for (let i = 1; i < 6; i++) {
-    const x = ARENA_X + (ARENA_W / 6) * i;
+    const x = ARENA_X + pw * i;
     ctx.beginPath(); ctx.moveTo(x, 62); ctx.lineTo(x, VIEW_H); ctx.stroke();
   }
   for (let i = 1; i < 5; i++) {
-    const y = 62 + ((VIEW_H - 62) / 5) * i;
+    const y = 62 + ph * i;
     ctx.beginPath(); ctx.moveTo(ARENA_X, y); ctx.lineTo(ARENA_R, y); ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(55,230,255,0.08)'; ctx.lineWidth = 1;
+  for (let i = 1; i < 6; i++) {
+    const x = ARENA_X + pw * i + 1.5;
+    ctx.beginPath(); ctx.moveTo(x, 62); ctx.lineTo(x, VIEW_H); ctx.stroke();
+  }
+  for (let i = 1; i < 5; i++) {
+    const y = 62 + ph * i + 1.5;
+    ctx.beginPath(); ctx.moveTo(ARENA_X, y); ctx.lineTo(ARENA_R, y); ctx.stroke();
+  }
+  ctx.fillStyle = 'rgba(190,220,255,0.2)';
+  for (let i = 1; i < 6; i++) {
+    for (let j = 1; j < 5; j++) {
+      ctx.beginPath(); ctx.arc(ARENA_X + pw * i, 62 + ph * j, 2, 0, Math.PI * 2); ctx.fill();
+    }
   }
   ctx.fillStyle = 'rgba(217,35,35,0.2)';
   ctx.fillRect(ARENA_X, VIEW_H - 34, ARENA_W, 3);
@@ -177,51 +225,53 @@ function drawTelegraphs(ctx, g) {
   ctx.setLineDash([1, 9]);
   const aim = (x, y) => { ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(s.x, s.y); ctx.stroke(); };
   for (const e of g.enemies) {
-    if ((e.type === 'GUNNER' || e.type === 'JUGGERNAUT') && e.fireT < 0.55 && e.y < s.y - 30) aim(e.x, e.y + e.radius);
+    if ((e.type === 'GUNNER' || e.type === 'JUGGERNAUT') && e.fireT < 0.55 && e.y < s.y - 30) aim(e.x, e.y + e.radius * ENEMY_SCALE * 0.9);
     if (e.type === 'DIVER' && e.state === 'fight' && Math.abs(e.x - s.x) < 30 && e.y < s.y - 120) {
-      ctx.beginPath(); ctx.moveTo(e.x, e.y + e.radius);
+      ctx.beginPath(); ctx.moveTo(e.x, e.y + e.radius * ENEMY_SCALE * 0.9);
       ctx.lineTo(e.x + (s.x - e.x) * 1.4, e.y + 330); ctx.stroke();
     }
   }
   if (g.boss && g.boss.intentT !== undefined && g.boss.intentT < 0.6) {
-    for (const tx of g.boss.turretX) aim(g.boss.x + tx, g.boss.y + 52);
+    for (const tx of g.boss.turretX) aim(g.boss.x + tx * BOSS_SCALE, g.boss.y + 66);
   }
   ctx.restore();
 }
 
 function drawEntities(ctx, g) {
   for (const p of g.powerups) shadowOf(ctx, p.x, p.y, 13);
-  for (const e of g.enemies) shadowOf(ctx, e.x, e.y, e.radius);
-  if (g.boss) shadowOf(ctx, g.boss.x, g.boss.y, g.boss.radius);
-  if (!g.ship.dead) shadowOf(ctx, g.ship.x, g.ship.y, SHIP.radius);
+  for (const e of g.enemies) shadowOf(ctx, e.x, e.y, e.radius * ENEMY_SCALE);
+  if (g.boss) shadowOf(ctx, g.boss.x, g.boss.y, g.boss.radius * BOSS_SCALE);
+  if (!g.ship.dead) shadowOf(ctx, g.ship.x, g.ship.y, SHIP.radius * SHIP_SCALE);
   drawTelegraphs(ctx, g);
   for (const p of g.powerups) drawPowerup(ctx, p, g.time);
-  for (const e of g.enemies) drawEnemy(ctx, e, g.time);
-  if (g.boss) drawBoss(ctx, g.boss, g.time);
+  for (const e of g.enemies) drawEnemy(ctx, e, g.time, ENEMY_SCALE);
+  if (g.boss) drawBoss(ctx, g.boss, g.time, BOSS_SCALE);
   for (const b of g.eBullets) {
     ctx.save();
-    ctx.shadowColor = '#ff2e88'; ctx.shadowBlur = 10;
+    ctx.shadowColor = '#ff2e88'; ctx.shadowBlur = 12;
     ctx.fillStyle = '#ff5da2';
-    ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(b.x, b.y, b.r * 1.5, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#fff';
-    ctx.beginPath(); ctx.arc(b.x, b.y, 1.6, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(b.x, b.y, 2.2, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
   }
   for (const b of g.pBullets) {
     ctx.save();
-    ctx.shadowColor = b.color; ctx.shadowBlur = 9;
+    ctx.shadowColor = b.color; ctx.shadowBlur = 10;
     ctx.fillStyle = b.color;
-    ctx.fillRect(b.x - b.r / 2, b.y - b.r * 2.4, b.r, b.r * 4);
+    const k = 1.55;
+    ctx.fillRect(b.x - (b.r * k) / 2, b.y - b.r * 2.4 * k, b.r * k, b.r * 4 * k);
     ctx.restore();
   }
   const s = g.ship;
   if (!s.dead) {
-    const flick = 10 + Math.sin(g.time * 40) * 4;
+    const base = SHIP.radius * SHIP_SCALE * 0.82;
+    const flick = 15 + Math.sin(g.time * 40) * 6;
     ctx.fillStyle = 'rgba(255,176,46,0.85)';
     ctx.beginPath();
-    ctx.moveTo(s.x - 6, s.y + 14); ctx.lineTo(s.x, s.y + 14 + flick); ctx.lineTo(s.x + 6, s.y + 14);
+    ctx.moveTo(s.x - 9, s.y + base); ctx.lineTo(s.x, s.y + base + flick); ctx.lineTo(s.x + 9, s.y + base);
     ctx.closePath(); ctx.fill();
-    if (s.shieldT <= 0 || Math.floor(g.time * 10) % 2 === 0) drawShip(ctx, s.x, s.y, SHIP.radius, s.shield, s.tilt);
+    if (s.shieldT <= 0 || Math.floor(g.time * 10) % 2 === 0) drawShip(ctx, s.x, s.y, SHIP.radius, s.shield, s.tilt, SHIP_SCALE);
   }
   for (const p of g.parts) {
     ctx.globalAlpha = 1 - p.t / p.life;

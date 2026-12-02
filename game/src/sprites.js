@@ -11,10 +11,11 @@ function poly(ctx, pts, close = true) {
   if (close) ctx.closePath();
 }
 
-export function drawShip(ctx, x, y, r, shielded, tilt) {
+export function drawShip(ctx, x, y, r, shielded, tilt, scale = 1) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(tilt * 0.18);
+  if (scale !== 1) ctx.scale(scale, scale);
   ctx.shadowColor = '#37e6ff'; ctx.shadowBlur = 16;
   ctx.fillStyle = '#0b2a3d';
   ctx.strokeStyle = '#37e6ff'; ctx.lineWidth = 2.5;
@@ -33,10 +34,11 @@ export function drawShip(ctx, x, y, r, shielded, tilt) {
   ctx.restore();
 }
 
-export function drawEnemy(ctx, e, t) {
+export function drawEnemy(ctx, e, t, scale = 1) {
   const { x, y } = e; const r = e.radius; const c = e.def.color;
   ctx.save();
   ctx.translate(x, y);
+  if (scale !== 1) ctx.scale(scale, scale);
   ctx.shadowColor = c; ctx.shadowBlur = 12;
   ctx.strokeStyle = c; ctx.lineWidth = 2.4;
   ctx.fillStyle = 'rgba(8,10,26,0.92)';
@@ -81,10 +83,11 @@ export function drawEnemy(ctx, e, t) {
   ctx.restore();
 }
 
-export function drawBoss(ctx, b, t) {
+export function drawBoss(ctx, b, t, scale = 1) {
   const r = b.radius; const c = b.def.color;
   ctx.save();
   ctx.translate(b.x, b.y);
+  if (scale !== 1) ctx.scale(scale, scale);
   ctx.shadowColor = c; ctx.shadowBlur = 22;
   ctx.fillStyle = 'rgba(10,8,24,0.96)';
   ctx.strokeStyle = c; ctx.lineWidth = 3;
